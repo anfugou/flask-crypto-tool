@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}历史记录 - 加解密工具{% endblock %}
+{% block content %}
+<div class="content-panel">
+    <div class="panel-header">
+        <span class="panel-title">📋 操作历史记录</span>
+        <div>
+            <button class="btn btn-small btn-danger" onclick="clearHistory()">🗑️ 清空记录</button>
+        </div>
+    </div>
+    <div class="form-row" style="margin-bottom: 15px;">
+        <div class="form-col">
+            <select id="filterType" onchange="loadHistory(1)">
+                <option value="all">全部类型</option>
+                <option value="encrypt">加密</option>
+                <option value="decrypt">解密</option>
+                <option value="build-request">构造请求</option>
+            </select>
+        </div>
+        <div class="form-col">
+            <input type="text" id="filterKeyword" placeholder="搜索关键词..." onkeypress="if(event.key==='Enter')loadHistory(1)">
+        </div>
+        <div>
+            <button class="btn btn-small btn-secondary" onclick="loadHistory(1)">搜索</button>
+        </div>
+    </div>
+    <div id="historyList" style="max-height: 500px; overflow-y: auto;"></div>
+    <div id="pagination" style="text-align: center; margin-top: 15px;"></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+let currentPage = 1;
+
+async function loadHistory(page = 1) {
+    currentPage = page;
+    const filterType = document.getElementById('filterType').value;
+    const filterKeyword = document.getElementById('filterKeyword').value.trim();
+    try {
+        const params = new URLSearchParams({ page, type: filterType, keyword: filterKeyword });
+        const response = await fetch(`/api/history?${params}`);
+        const data = await response.json();
+        if (data.success) {
+            renderHistory(data.records);
+            renderPagination(data);
+        }
+    } catch (e) { console.error(e); }
+}
+
+function renderHistory(records) {
+    const list = document.getElementById('historyList');
+    if (!records || records.length === 0) {
+        list.innerHTML = '<div style="text-align:center; color:#999; padding:20px;">暂无历史记录</div>';
+        return;
+    }
+    const types = { 'encrypt': '加密', 'decrypt': '解密', 'build-request': '构造请求' };
+    const colors = { 'encrypt': '#4CAF50', 'decrypt': '#2196F3', 'build-request': '#FF9800' };
+    list.innerHTML = records.map(r => {
+        const [id, type, input, output, , , , , , , time] = r.length >= 11 ? r : [...r, null, null, r[r.length-1]];
+        const preview = input ? (input.length > 60 ? input.substring(0, 60) + '...' : input) : '';
+        return `<div style="padding:12px; border:1px solid #eee; border-radius:6px; margin-bottom:8px; display:flex; align-items:center; gap:10px;">
+            <span style="color:#999; font-size:12px;">#${id}</span>
+            <span style="padding:2px 8px; border-radius:4px; font-size:12px; background:${colors[type] || '#999'}; color:white;">${types[type] || type}</span>
+            <span style="flex:1; color:#666; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(preview)}</span>
+            <span style="color:#999; font-size:12px;">${time || ''}</span>
+        </div>`;
+    }).join('');
+}
+
+function renderPagination(data) {
+    const p = document.getElementById('pagination');
+    if (data.total_pages <= 1) { p.innerHTML = ''; return; }
+    p.innerHTML = `<button class="btn btn-small btn-secondary" onclick="loadHistory(${data.page-1})" ${data.page===1?'disabled':''}>上一页</button>
+        <span style="margin:0 10px;">第 ${data.page}/${data.total_pages} 页</span>
+        <button class="btn btn-small btn-secondary" onclick="loadHistory(${data.page+1})" ${data.page===data.total_pages?'disabled':''}>下一页</button>`;
+}
+
+async function clearHistory() {
+    if (!confirm('确定要清空所有历史记录吗？')) return;
+    try {
+        const response = await fetch('/api/history/clear', { method: 'POST' });
+        const data = await response.json();
+        if (data.success) { alert('历史记录已清空'); loadHistory(1); }
+        else alert('清空失败：' + data.error);
+    } catch (e) { alert('请求失败：' + e.message); }
+}
+
+loadHistory(1);
+{% endblock %}

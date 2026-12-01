@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}RSA - 加解密工具{% endblock %}
+{% block content %}
+<div class="content-panel">
+    <div class="panel-header"><span class="panel-title">🔐 RSA 加解密</span></div>
+    <div class="form-row">
+        <div class="form-col">
+            <div class="form-group"><label>操作：</label><select id="rsaOperation"><option value="decrypt">解密</option><option value="encrypt">加密</option></select></div>
+        </div>
+        <div class="form-col">
+            <div class="form-group"><label>输入格式：</label><select id="rsaInputFormat"><option value="base64">Base64</option><option value="hex">Hex</option></select></div>
+        </div>
+    </div>
+    <div class="form-group">
+        <label>输入数据：</label>
+        <textarea id="rsaInput" placeholder="加密：输入明文&#10;解密：输入密文"></textarea>
+    </div>
+    <div class="form-group">
+        <label>RSA 密钥 (PEM 格式)：</label>
+        <textarea id="rsaKey" style="min-height:100px;" placeholder="-----BEGIN PUBLIC/PRIVATE KEY-----&#10;...&#10;-----END PUBLIC/PRIVATE KEY-----"></textarea>
+    </div>
+    <div>
+        <button class="btn btn-primary" onclick="doRsa()">执行</button>
+        <button class="btn btn-secondary" onclick="clearResult()">清空</button>
+    </div>
+    <div class="form-group" style="margin-top: 20px;">
+        <label>结果：</label>
+        <div id="rsaResult" class="result-box">等待处理...</div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+function doRsa() {
+    const operation = document.getElementById('rsaOperation').value;
+    const input = document.getElementById('rsaInput').value.trim();
+    const key = document.getElementById('rsaKey').value.trim();
+    const inputFormat = document.getElementById('rsaInputFormat').value;
+    const resultDiv = document.getElementById('rsaResult');
+    if (!input) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请输入数据'; return; }
+    if (!key) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请输入 RSA 密钥'; return; }
+    resultDiv.className = 'result-box'; resultDiv.textContent = '处理中...';
+    try {
+        const crypt = new JSEncrypt();
+        crypt.setKey(key);
+        let result;
+        if (operation === 'encrypt') {
+            result = crypt.encrypt(input);
+            if (!result) throw new Error('加密失败');
+        } else {
+            let cipherData = input;
+            if (inputFormat === 'hex') {
+                const bytes = [];
+                for (let i = 0; i < input.length; i += 2) bytes.push(parseInt(input.substr(i, 2), 16));
+                cipherData = btoa(String.fromCharCode.apply(null, bytes));
+            }
+            result = crypt.decrypt(cipherData);
+            if (!result) throw new Error('解密失败，请检查密钥和密文');
+        }
+        resultDiv.className = 'result-box success';
+        resultDiv.textContent = formatJson(result);
+    } catch (e) { resultDiv.className = 'result-box error'; resultDiv.textContent = '处理失败：' + e.message; }
+}
+function clearResult() {
+    document.getElementById('rsaInput').value = '';
+    document.getElementById('rsaKey').value = '';
+    document.getElementById('rsaResult').className = 'result-box';
+    document.getElementById('rsaResult').textContent = '等待处理...';
+}
+{% endblock %}

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>CIPHERDESK 测试</title>
+    <style>
+        body { background: #0a0908; color: #ebe3d5; font-family: system-ui; padding: 40px; }
+        .test { border: 1px solid #262220; padding: 20px; margin: 10px 0; }
+        .ok { color: #5c9c81; }
+        .err { color: #cf4932; }
+        a { color: #c9903e; }
+    </style>
+</head>
+<body>
+    <h1>CIPHERDESK 集成测试</h1>
+
+    <div class="test">
+        <h3>1. 静态资源检查</h3>
+        <div id="assets"></div>
+    </div>
+
+    <div class="test">
+        <h3>2. API 检查</h3>
+        <div id="apis"></div>
+    </div>
+
+    <div class="test">
+        <h3>3. 快速入口</h3>
+        <p><a href="/cipherdesk">打开 CIPHERDESK 密钥台</a></p>
+        <p><a href="/">返回原加解密工具</a></p>
+    </div>
+
+    <script>
+        async function checkAssets() {
+            const el = document.getElementById('assets');
+            const files = [
+                '/cipherdesk/assets/index-DhfN17JA.js',
+                '/cipherdesk/assets/index-BlQu-hpi.css'
+            ];
+            let html = '';
+            for (const f of files) {
+                try {
+                    const res = await fetch(f, { method: 'HEAD' });
+                    if (res.ok) {
+                        html += `<p class="ok">✓ ${f} (${res.status})</p>`;
+                    } else {
+                        html += `<p class="err">✗ ${f} (${res.status})</p>`;
+                    }
+                } catch (e) {
+                    html += `<p class="err">✗ ${f} (${e.message})</p>`;
+                }
+            }
+            el.innerHTML = html;
+        }
+
+        async function checkApis() {
+            const el = document.getElementById('apis');
+            const apis = [
+                '/api/config',
+                '/api/cd/projects',
+                '/api/cd/users',
+                '/api/cd/rules'
+            ];
+            let html = '';
+            for (const api of apis) {
+                try {
+                    const res = await fetch(api);
+                    const data = await res.json();
+                    if (data.success) {
+                        html += `<p class="ok">✓ ${api}</p>`;
+                    } else {
+                        html += `<p class="err">✗ ${api} - ${data.error || '失败'}</p>`;
+                    }
+                } catch (e) {
+                    html += `<p class="err">✗ ${api} - ${e.message}</p>`;
+                }
+            }
+            el.innerHTML = html;
+        }
+
+        checkAssets();
+        checkApis();
+    </script>
+</body>
+</html>

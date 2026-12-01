@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}批量处理 - 加解密工具{% endblock %}
+{% block content %}
+<div class="content-panel">
+    <div class="panel-header"><span class="panel-title">⚡ 批量处理</span></div>
+    <div class="form-group">
+        <label>处理模式：</label>
+        <select id="batchMode"><option value="encrypt">批量加密</option><option value="decrypt">批量解密</option></select>
+    </div>
+    <div class="form-group">
+        <label>输入数据（每行一个）：</label>
+        <textarea id="batchInput" style="min-height:150px;" placeholder="每行输入一个明文或密文..."></textarea>
+    </div>
+    <div>
+        <button class="btn btn-primary" onclick="doBatch()">开始处理</button>
+        <button class="btn btn-secondary" onclick="clearResult()">清空</button>
+    </div>
+    <div class="form-group" style="margin-top: 20px;">
+        <label>处理结果：</label>
+        <div id="batchResult" class="result-box">等待处理...</div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+async function doBatch() {
+    const mode = document.getElementById('batchMode').value;
+    const input = document.getElementById('batchInput').value.trim();
+    const resultDiv = document.getElementById('batchResult');
+    if (!input) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请输入数据'; return; }
+    const items = input.split('\n').map(s => s.trim()).filter(s => s);
+    resultDiv.className = 'result-box'; resultDiv.textContent = `处理中 (${items.length} 条)...`;
+    try {
+        const api = mode === 'encrypt' ? '/api/batch-encrypt' : '/api/batch-decrypt';
+        const body = mode === 'encrypt' ? {plaintexts: items} : {ciphertexts: items};
+        const response = await fetch(api, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+        const data = await response.json();
+        if (data.success) {
+            let output = `✅ 成功处理 ${data.total} 条\n\n`;
+            data.results.forEach((item, idx) => {
+                output += `${idx+1}. 明文：${item.plaintext}\n   密文：${item.ciphertext}\n\n`;
+            });
+            resultDiv.className = 'result-box success'; resultDiv.textContent = output;
+        } else { resultDiv.className = 'result-box error'; resultDiv.textContent = '处理失败：' + data.error; }
+    } catch (e) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请求失败：' + e.message; }
+}
+function clearResult() {
+    document.getElementById('batchInput').value = '';
+    document.getElementById('batchResult').className = 'result-box';
+    document.getElementById('batchResult').textContent = '等待处理...';
+}
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}请求转发 - 加解密工具{% endblock %}
+{% block content %}
+<div class="content-panel">
+    <div class="panel-header"><span class="panel-title">🌐 请求转发</span></div>
+    <div class="info-box">💡 先使用"构造完整加密请求"生成加密数据，然后在此处发送到目标服务器</div>
+    <div class="form-group">
+        <label>目标 URL：</label>
+        <input type="text" id="forwardUrl" placeholder="https://example.com/api/login">
+    </div>
+    <div class="form-group">
+        <label>请求体 (key + encryptBody)：</label>
+        <textarea id="forwardBody" style="min-height:150px;" placeholder='粘贴构造的完整请求，如：{"key":"...","encryptBody":"..."}'></textarea>
+    </div>
+    <div>
+        <button class="btn btn-primary" onclick="doForward()">发送请求</button>
+        <button class="btn btn-secondary" onclick="clearResult()">清空</button>
+    </div>
+    <div class="form-group" style="margin-top: 20px;">
+        <label>响应结果：</label>
+        <div id="forwardResult" class="result-box">等待发送...</div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+async function doForward() {
+    const url = document.getElementById('forwardUrl').value.trim();
+    const body = document.getElementById('forwardBody').value.trim();
+    const resultDiv = document.getElementById('forwardResult');
+    if (!url) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请输入目标 URL'; return; }
+    if (!body) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请输入请求体'; return; }
+    let requestData;
+    try { requestData = JSON.parse(body); } catch { resultDiv.className = 'result-box error'; resultDiv.textContent = '请求体 JSON 格式错误'; return; }
+    resultDiv.className = 'result-box'; resultDiv.textContent = '发送中...';
+    try {
+        const response = await fetch('/api/forward', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ url, encryptBody: requestData.encryptBody || '', key: requestData.key || '' })
+        });
+        const data = await response.json();
+        if (data.success) {
+            let output = `状态码：${data.status_code}\n\n响应头：\n${JSON.stringify(data.headers, null, 2)}\n\n响应体：\n${data.response}`;
+            resultDiv.className = 'result-box success'; resultDiv.textContent = output;
+        } else { resultDiv.className = 'result-box error'; resultDiv.textContent = '请求失败：' + data.error; }
+    } catch (e) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请求失败：' + e.message; }
+}
+function clearResult() {
+    document.getElementById('forwardUrl').value = '';
+    document.getElementById('forwardBody').value = '';
+    document.getElementById('forwardResult').className = 'result-box';
+    document.getElementById('forwardResult').textContent = '等待发送...';
+}
+{% endblock %}

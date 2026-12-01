@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}AES - 加解密工具{% endblock %}
+{% block content %}
+<div class="content-panel">
+    <div class="panel-header"><span class="panel-title">🔏 AES 加解密</span></div>
+    <div class="info-box">💡 支持模式：ECB、CBC、CTR、CFB、OFB</div>
+    <div class="form-row">
+        <div class="form-col">
+            <div class="form-group"><label>操作：</label><select id="aesOperation"><option value="decrypt">解密</option><option value="encrypt">加密</option></select></div>
+        </div>
+        <div class="form-col">
+            <div class="form-group"><label>模式：</label><select id="aesMode" onchange="toggleIv()"><option value="ECB">ECB</option><option value="CBC">CBC</option><option value="CTR">CTR</option><option value="CFB">CFB</option><option value="OFB">OFB</option></select></div>
+        </div>
+    </div>
+    <div class="form-group" id="ivGroup" style="display:none;">
+        <label>IV (hex)：</label>
+        <input type="text" id="aesIv" placeholder="32位 hex (16字节)">
+    </div>
+    <div class="form-group">
+        <label>密钥 (hex)：</label>
+        <input type="text" id="aesKey" placeholder="输入 AES 密钥">
+    </div>
+    <div class="form-group">
+        <label>输入数据：</label>
+        <textarea id="aesInput" placeholder="加密：输入明文&#10;解密：输入密文"></textarea>
+    </div>
+    <div>
+        <button class="btn btn-primary" onclick="doAes()">执行</button>
+        <button class="btn btn-secondary" onclick="clearResult()">清空</button>
+    </div>
+    <div class="form-group" style="margin-top: 20px;">
+        <label>结果：</label>
+        <div id="aesResult" class="result-box">等待处理...</div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+function toggleIv() {
+    const mode = document.getElementById('aesMode').value;
+    document.getElementById('ivGroup').style.display = (mode === 'ECB') ? 'none' : 'block';
+}
+function doAes() {
+    const operation = document.getElementById('aesOperation').value;
+    const mode = document.getElementById('aesMode').value;
+    const key = document.getElementById('aesKey').value.trim();
+    const iv = document.getElementById('aesIv').value.trim();
+    const input = document.getElementById('aesInput').value;
+    const resultDiv = document.getElementById('aesResult');
+    if (!key) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请输入密钥'; return; }
+    if (mode !== 'ECB' && !iv) { resultDiv.className = 'result-box error'; resultDiv.textContent = '非 ECB 模式需要输入 IV'; return; }
+    if (!input) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请输入数据'; return; }
+    resultDiv.className = 'result-box'; resultDiv.textContent = '处理中...';
+    try {
+        const keyBytes = CryptoJS.enc.Hex.parse(key);
+        const ivBytes = iv ? CryptoJS.enc.Hex.parse(iv) : null;
+        let modeObj;
+        switch (mode) {
+            case 'ECB': modeObj = CryptoJS.mode.ECB; break;
+            case 'CBC': modeObj = CryptoJS.mode.CBC; break;
+            case 'CTR': modeObj = CryptoJS.mode.CTR; break;
+            case 'CFB': modeObj = CryptoJS.mode.CFB; break;
+            case 'OFB': modeObj = CryptoJS.mode.OFB; break;
+        }
+        let result;
+        if (operation === 'encrypt') {
+            const options = { mode: modeObj, padding: CryptoJS.pad.Pkcs7 };
+            if (ivBytes && mode !== 'ECB') options.iv = ivBytes;
+            const encrypted = CryptoJS.AES.encrypt(input, keyBytes, options);
+            result = encrypted.ciphertext.toString(CryptoJS.enc.Hex);
+        } else {
+            const cipherData = CryptoJS.enc.Hex.parse(input);
+            const cipherParams = CryptoJS.lib.CipherParams.create({ ciphertext: cipherData });
+            const options = { mode: modeObj, padding: CryptoJS.pad.Pkcs7 };
+            if (ivBytes && mode !== 'ECB') options.iv = ivBytes;
+            const decrypted = CryptoJS.AES.decrypt(cipherParams, keyBytes, options);
+            result = decrypted.toString(CryptoJS.enc.Utf8);
+            if (!result) throw new Error('解密失败');
+        }
+        resultDiv.className = 'result-box success'; resultDiv.textContent = result;
+    } catch (e) { resultDiv.className = 'result-box error'; resultDiv.textContent = '处理失败：' + e.message; }
+}
+function clearResult() {
+    document.getElementById('aesInput').value = '';
+    document.getElementById('aesKey').value = '';
+    document.getElementById('aesIv').value = '';
+    document.getElementById('aesResult').className = 'result-box';
+    document.getElementById('aesResult').textContent = '等待处理...';
+}
+{% endblock %}

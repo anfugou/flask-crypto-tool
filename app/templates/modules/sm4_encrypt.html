@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}SM4 加密 - 加解密工具{% endblock %}
+
+{% block content %}
+<div class="content-panel">
+    <div class="panel-header">
+        <span class="panel-title">🔒 SM4 加密</span>
+    </div>
+
+    <div class="form-group">
+        <label>输入 JSON 明文：</label>
+        <textarea id="encryptInput" placeholder='粘贴 JSON，如：{"userId":"123","name":"test"}'></textarea>
+    </div>
+
+    <div>
+        <button class="btn btn-primary" onclick="doEncrypt()">加密</button>
+        <button class="btn btn-secondary" onclick="clearResult()">清空</button>
+    </div>
+
+    <div class="form-group" style="margin-top: 20px;">
+        <label>加密结果（encryptBody）：</label>
+        <div id="encryptResult" class="result-box">等待加密...</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+async function doEncrypt() {
+    const input = document.getElementById('encryptInput').value.trim();
+    const resultDiv = document.getElementById('encryptResult');
+
+    if (!input) {
+        resultDiv.className = 'result-box error';
+        resultDiv.textContent = '请输入 JSON 明文';
+        return;
+    }
+
+    resultDiv.className = 'result-box';
+    resultDiv.textContent = '加密中...';
+
+    try {
+        const response = await fetch('/api/encrypt', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                plaintext: input,
+                sm4_mode: currentConfig.sm4_mode,
+                iv: currentConfig.sm4_iv
+            })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            resultDiv.className = 'result-box success';
+            resultDiv.textContent = data.ciphertext;
+        } else {
+            resultDiv.className = 'result-box error';
+            resultDiv.textContent = '加密失败：' + data.error;
+        }
+    } catch (e) {
+        resultDiv.className = 'result-box error';
+        resultDiv.textContent = '请求失败：' + e.message;
+    }
+}
+
+function clearResult() {
+    document.getElementById('encryptInput').value = '';
+    document.getElementById('encryptResult').className = 'result-box';
+    document.getElementById('encryptResult').textContent = '等待加密...';
+}
+{% endblock %}

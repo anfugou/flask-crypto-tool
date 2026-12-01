@@ -1,0 +1,31 @@
+import os
+
+basedir = os.path.abspath(os.path.dirname(__file__))
+
+class Config:
+    """基础配置"""
+    SECRET_KEY = os.environ.get('SECRET_KEY') or 'your-secret-key-here'
+
+    # MySQL 数据库配置
+    SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL') or \
+        'mysql+pymysql://username:password@localhost:3306/cryptjs?charset=utf8mb4'
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+
+    # 加密配置
+    DEFAULT_SM4_KEY = os.environ.get('SM4_KEY') or "0123456789ABCDEF0123456789ABCDEF"
+    DEFAULT_SM2_PUBLIC_KEY = os.environ.get('SM2_PUBLIC_KEY') or "your-sm2-public-key-here"
+    DEFAULT_SM4_MODE = "ECB"
+
+class DevelopmentConfig(Config):
+    """开发环境配置"""
+    DEBUG = True
+
+class ProductionConfig(Config):
+    """生产环境配置"""
+    DEBUG = False
+
+config = {
+    'development': DevelopmentConfig,
+    'production': ProductionConfig,
+    'default': DevelopmentConfig
+}

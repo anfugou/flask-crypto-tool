@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}SM2 解密 - 加解密工具{% endblock %}
+{% block content %}
+<div class="content-panel">
+    <div class="panel-header"><span class="panel-title">🔑 SM2 解密</span></div>
+    <div class="form-row">
+        <div class="form-col">
+            <div class="form-group">
+                <label>密文模式：</label>
+                <select id="sm2CipherMode"><option value="C1C3C2">C1C3C2（新标准）</option><option value="C1C2C3">C1C2C3（旧标准）</option></select>
+            </div>
+        </div>
+        <div class="form-col">
+            <div class="form-group">
+                <label>输入格式：</label>
+                <select id="sm2InputFormat"><option value="hex">Hex</option><option value="base64">Base64</option></select>
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <label>输入 SM2 密文：</label>
+        <textarea id="sm2DecryptInput" placeholder="粘贴 SM2 加密的密文..."></textarea>
+    </div>
+    <div class="form-group">
+        <label>SM2 私钥：</label>
+        <input type="text" id="sm2PrivateKey" placeholder="输入 SM2 私钥">
+    </div>
+    <div>
+        <button class="btn btn-primary" onclick="doSm2Decrypt()">SM2 解密</button>
+        <button class="btn btn-secondary" onclick="clearResult()">清空</button>
+    </div>
+    <div class="form-group" style="margin-top: 20px;">
+        <label>解密结果：</label>
+        <div id="sm2DecryptResult" class="result-box">等待解密...</div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+async function doSm2Decrypt() {
+    const ciphertext = document.getElementById('sm2DecryptInput').value.trim();
+    const privateKey = document.getElementById('sm2PrivateKey').value.trim();
+    const cipherMode = document.getElementById('sm2CipherMode').value;
+    const inputFormat = document.getElementById('sm2InputFormat').value;
+    const resultDiv = document.getElementById('sm2DecryptResult');
+    if (!ciphertext) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请输入 SM2 密文'; return; }
+    if (!privateKey) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请输入 SM2 私钥'; return; }
+    resultDiv.className = 'result-box'; resultDiv.textContent = '解密中...';
+    try {
+        const response = await fetch('/api/sm2-decrypt', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ ciphertext, private_key: privateKey, cipher_mode: cipherMode, input_format: inputFormat })
+        });
+        const data = await response.json();
+        if (data.success) { resultDiv.className = 'result-box success'; resultDiv.textContent = formatJson(data.plaintext); }
+        else { resultDiv.className = 'result-box error'; resultDiv.textContent = '解密失败：' + data.error; }
+    } catch (e) { resultDiv.className = 'result-box error'; resultDiv.textContent = '请求失败：' + e.message; }
+}
+function clearResult() {
+    document.getElementById('sm2DecryptInput').value = '';
+    document.getElementById('sm2PrivateKey').value = '';
+    document.getElementById('sm2DecryptResult').className = 'result-box';
+    document.getElementById('sm2DecryptResult').textContent = '等待解密...';
+}
+{% endblock %}

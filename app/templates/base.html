@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}加解密工具{% endblock %}</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f5f5f5;
+            font-size: 15px;
+            color: #333;
+            line-height: 1.6;
+            min-height: 100vh;
+        }
+
+        /* 页面布局 */
+        .page-wrapper {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* 左侧导航栏 */
+        .sidebar {
+            width: 220px;
+            background: white;
+            box-shadow: 2px 0 8px rgba(0,0,0,0.05);
+            position: fixed;
+            top: 50px;
+            height: calc(100vh - 50px);
+            overflow-y: auto;
+            z-index: 100;
+        }
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+        }
+        .sidebar-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .sidebar-subtitle {
+            font-size: 12px;
+            color: #999;
+            margin-top: 5px;
+        }
+        .nav-section-title {
+            padding: 15px 20px 8px;
+            font-size: 11px;
+            font-weight: 600;
+            color: #999;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .nav-list {
+            list-style: none;
+            padding: 0 10px;
+            margin: 0;
+        }
+        .nav-item {
+            margin: 2px 0;
+        }
+        .nav-link {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            border-radius: 8px;
+            color: #555;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        .nav-link:hover {
+            background: #f5f5f5;
+            color: #4CAF50;
+        }
+        .nav-link.active {
+            background: linear-gradient(135deg, #4CAF50, #45a049);
+            color: white;
+            box-shadow: 0 2px 8px rgba(76, 175, 80, 0.3);
+        }
+        .nav-icon {
+            font-size: 18px;
+            width: 24px;
+            text-align: center;
+        }
+        .nav-badge {
+            margin-left: auto;
+            background: #ff5722;
+            color: white;
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 10px;
+            font-weight: 600;
+        }
+        .nav-divider {
+            height: 1px;
+            background: #eee;
+            margin: 10px 20px;
+        }
+
+        /* 主内容区域 */
+        .main-content {
+            flex: 1;
+            margin-left: 220px;
+            padding: 70px 20px 20px;
+            max-width: calc(100% - 220px);
+        }
+
+        /* 顶部配置栏 */
+        .config-bar {
+            background: white;
+            border-radius: 8px;
+            padding: 15px 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .config-items {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            align-items: center;
+        }
+        .config-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .config-label {
+            color: #666;
+            font-size: 13px;
+        }
+        .config-value {
+            font-family: "Consolas", monospace;
+            font-size: 12px;
+            color: #1565c0;
+            background: #e3f2fd;
+            padding: 4px 10px;
+            border-radius: 4px;
+            max-width: 200px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .config-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        /* 内容面板 */
+        .content-panel {
+            background: white;
+            border-radius: 8px;
+            padding: 25px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+        }
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+        .panel-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        /* 表单元素 */
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #555;
+            font-size: 14px;
+        }
+        textarea {
+            width: 100%;
+            min-height: 120px;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-family: "Consolas", monospace;
+            font-size: 13px;
+            resize: vertical;
+            transition: border-color 0.2s;
+        }
+        textarea:focus {
+            outline: none;
+            border-color: #4CAF50;
+            box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.1);
+        }
+        input[type="text"], input[type="password"] {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-family: "Consolas", monospace;
+            font-size: 13px;
+            transition: border-color 0.2s;
+        }
+        input[type="text"]:focus, input[type="password"]:focus {
+            outline: none;
+            border-color: #4CAF50;
+            box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.1);
+        }
+        select {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            background: white;
+            cursor: pointer;
+        }
+        select:focus {
+            outline: none;
+            border-color: #4CAF50;
+        }
+
+        /* 按钮 */
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+            margin-right: 10px;
+            margin-top: 10px;
+        }
+        .btn-primary {
+            background: #4CAF50;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #45a049;
+        }
+        .btn-secondary {
+            background: #2196F3;
+            color: white;
+        }
+        .btn-secondary:hover {
+            background: #0b7dda;
+        }
+        .btn-danger {
+            background: #f44336;
+            color: white;
+        }
+        .btn-danger:hover {
+            background: #d32f2f;
+        }
+        .btn-small {
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        /* 结果显示区 */
+        .result-box {
+            background: #f9f9f9;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            padding: 15px;
+            min-height: 100px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-family: "Consolas", monospace;
+            font-size: 13px;
+            margin-top: 15px;
+        }
+        .result-box.success {
+            background: #e8f5e9;
+            border-color: #4CAF50;
+        }
+        .result-box.error {
+            background: #ffebee;
+            border-color: #f44336;
+            color: #c62828;
+        }
+
+        /* 提示信息 */
+        .info-box {
+            background: #e3f2fd;
+            border: 1px solid #90caf9;
+            border-radius: 6px;
+            padding: 12px 15px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            color: #1565c0;
+        }
+
+        /* 表单组 */
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-row {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .form-col {
+            flex: 1;
+            min-width: 200px;
+        }
+
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .sidebar {
+                width: 100%;
+                height: auto;
+                position: static;
+            }
+            .main-content {
+                margin-left: 0;
+                max-width: 100%;
+            }
+            .page-wrapper {
+                flex-direction: column;
+            }
+            .config-items {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+
+        /* 暗色模式 */
+        body.dark-mode {
+            background: #1a1a1a;
+            color: #e0e0e0;
+        }
+        body.dark-mode .sidebar {
+            background: #2d2d2d;
+            box-shadow: 2px 0 8px rgba(0,0,0,0.3);
+        }
+        body.dark-mode .sidebar-header {
+            border-color: #444;
+        }
+        body.dark-mode .sidebar-title {
+            color: #e0e0e0;
+        }
+        body.dark-mode .nav-link {
+            color: #ccc;
+        }
+        body.dark-mode .nav-link:hover {
+            background: #3d3d3d;
+        }
+        body.dark-mode .content-panel,
+        body.dark-mode .config-bar {
+            background: #2d2d2d;
+        }
+        body.dark-mode textarea,
+        body.dark-mode input[type="text"],
+        body.dark-mode select {
+            background: #1a1a1a;
+            color: #e0e0e0;
+            border-color: #555;
+        }
+        body.dark-mode .result-box {
+            background: #1a1a1a;
+            border-color: #555;
+        }
+        body.dark-mode .nav-divider {
+            background: #444;
+        }
+
+        /* 顶部用户栏 */
+        .top-bar {
+            position: fixed;
+            top: 0;
+            right: 0;
+            left: 0;
+            height: 50px;
+            background: white;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding: 0 20px;
+            z-index: 101;
+        }
+        .user-menu {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            padding: 6px 12px;
+            border-radius: 6px;
+            transition: background 0.2s;
+        }
+        .user-menu:hover {
+            background: #f5f5f5;
+        }
+        .user-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #4CAF50, #45a049);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .user-name {
+            font-size: 14px;
+            color: #333;
+        }
+        .user-dropdown {
+            position: absolute;
+            top: 100%;
+            right: 0;
+            margin-top: 8px;
+            background: white;
+            border: 1px solid #eee;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            min-width: 150px;
+            display: none;
+            z-index: 100;
+        }
+        .user-dropdown.show {
+            display: block;
+        }
+        .user-dropdown-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 16px;
+            color: #333;
+            text-decoration: none;
+            font-size: 14px;
+            transition: background 0.2s;
+        }
+        .user-dropdown-item:hover {
+            background: #f5f5f5;
+        }
+        .user-dropdown-item.danger {
+            color: #f44336;
+        }
+        .user-dropdown-item.danger:hover {
+            background: #ffebee;
+        }
+        .user-dropdown-divider {
+            height: 1px;
+            background: #eee;
+            margin: 4px 0;
+        }
+        body.dark-mode .top-bar {
+            background: #2d2d2d;
+            border-color: #444;
+        }
+        body.dark-mode .user-menu:hover {
+            background: #3d3d3d;
+        }
+        body.dark-mode .user-name {
+            color: #e0e0e0;
+        }
+        body.dark-mode .user-dropdown {
+            background: #2d2d2d;
+            border-color: #444;
+        }
+        body.dark-mode .user-dropdown-item {
+            color: #e0e0e0;
+        }
+        body.dark-mode .user-dropdown-item:hover {
+            background: #3d3d3d;
+        }
+
+        /* 有顶部栏时调整主内容区域 */
+        .has-top-bar .main-content {
+            padding-top: 70px;
+        }
+
+        {% block extra_css %}{% endblock %}
+    </style>
+</head>
+<body>
+    <!-- 顶部用户栏 -->
+    <div class="top-bar">
+        <div class="user-menu" onclick="toggleUserMenu()">
+            <div class="user-avatar">管</div>
+            <span class="user-name">管理员</span>
+            <span style="font-size: 10px; color: #999;">▼</span>
+        </div>
+        <div class="user-dropdown" id="userDropdown">
+            <a href="/cipherdesk#/profile" class="user-dropdown-item">
+                <span>👤</span>
+                <span>个人信息</span>
+            </a>
+            <div class="user-dropdown-divider"></div>
+            <a href="/cipherdesk#/login" class="user-dropdown-item danger" onclick="logout()">
+                <span>🚪</span>
+                <span>退出登录</span>
+            </a>
+        </div>
+    </div>
+
+    <div class="page-wrapper has-top-bar">
+        {% if nav_sections %}
+        <!-- 左侧导航栏 -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-title">🔐 加解密工具</div>
+                <div class="sidebar-subtitle">{{ project.name if project else '选择功能模块' }}</div>
+            </div>
+
+            <a href="/" class="nav-link" style="margin: 10px;">
+                <span class="nav-icon">🏠</span>
+                <span>返回首页</span>
+            </a>
+
+            {% if project %}
+            <a href="/project/{{ project.id }}" class="nav-link" style="margin: 10px;">
+                <span class="nav-icon">📂</span>
+                <span>项目详情</span>
+            </a>
+            {% endif %}
+
+            {% for section in nav_sections %}
+            <div class="nav-section-title">{{ section.title }}</div>
+            <ul class="nav-list">
+                {% for item in section.nav_items %}
+                <li class="nav-item">
+                    <a class="nav-link {% if item.id == current_module %}active{% endif %}"
+                       href="{{ item.url }}">
+                        <span class="nav-icon">{{ item.icon }}</span>
+                        <span>{{ item.name }}</span>
+                        {% if item.badge %}<span class="nav-badge">{{ item.badge }}</span>{% endif %}
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+            {% if not loop.last %}<div class="nav-divider"></div>{% endif %}
+            {% endfor %}
+        </aside>
+        {% endif %}
+
+        <!-- 主内容区域 -->
+        <main class="main-content" {% if not nav_sections %}style="margin-left: 0; max-width: 100%; padding-top: 70px;"{% endif %}>
+            <!-- 页面内容 -->
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <script>
+        // 全局配置
+        {% if config %}
+        let currentConfig = {
+            sm4_key: "{{ config.sm4_key or '' }}",
+            sm4_mode: "{{ config.sm4_mode or 'ECB' }}",
+            sm4_iv: "{{ config.sm4_iv or '' }}",
+            sm2_public_key: "{{ config.sm2_public_key or '' }}"
+        };
+        {% else %}
+        let currentConfig = {};
+        {% endif %}
+
+        // 暗色模式
+        function toggleDarkMode() {
+            document.body.classList.toggle('dark-mode');
+            localStorage.setItem('darkMode', document.body.classList.contains('dark-mode'));
+        }
+        if (localStorage.getItem('darkMode') === 'true') {
+            document.body.classList.add('dark-mode');
+        }
+
+        // 工具函数
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatJson(str) {
+            try {
+                return JSON.stringify(JSON.parse(str), null, 2);
+            } catch {
+                return str;
+            }
+        }
+
+        // 用户菜单
+        function toggleUserMenu() {
+            document.getElementById('userDropdown').classList.toggle('show');
+        }
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.user-menu')) {
+                document.getElementById('userDropdown').classList.remove('show');
+            }
+        });
+        function logout() {
+            if (confirm('确定要退出登录吗？')) {
+                localStorage.removeItem('cd.authed');
+                window.location.href = '/cipherdesk#/login';
+            }
+        }
+
+        {% block extra_js %}{% endblock %}
+    </script>
+</body>
+</html>

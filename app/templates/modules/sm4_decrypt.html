@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}SM4 解密 - 加解密工具{% endblock %}
+
+{% block content %}
+<div class="content-panel">
+    <div class="panel-header">
+        <span class="panel-title">🔓 SM4 解密</span>
+    </div>
+
+    <div class="form-group">
+        <label>输入加密 hex：</label>
+        <textarea id="decryptInput" placeholder="粘贴 encryptBody 的 hex 值..."></textarea>
+    </div>
+
+    <div>
+        <button class="btn btn-primary" onclick="doDecrypt()">解密</button>
+        <button class="btn btn-secondary" onclick="clearResult()">清空</button>
+    </div>
+
+    <div class="form-group" style="margin-top: 20px;">
+        <label>解密结果：</label>
+        <div id="decryptResult" class="result-box">等待解密...</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+async function doDecrypt() {
+    const input = document.getElementById('decryptInput').value.trim();
+    const resultDiv = document.getElementById('decryptResult');
+
+    if (!input) {
+        resultDiv.className = 'result-box error';
+        resultDiv.textContent = '请输入加密 hex';
+        return;
+    }
+
+    resultDiv.className = 'result-box';
+    resultDiv.textContent = '解密中...';
+
+    try {
+        const response = await fetch('/api/decrypt', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                cipher: input,
+                sm4_mode: currentConfig.sm4_mode,
+                iv: currentConfig.sm4_iv
+            })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            resultDiv.className = 'result-box success';
+            resultDiv.textContent = formatJson(data.plaintext);
+        } else {
+            resultDiv.className = 'result-box error';
+            resultDiv.textContent = '解密失败：' + data.error;
+        }
+    } catch (e) {
+        resultDiv.className = 'result-box error';
+        resultDiv.textContent = '请求失败：' + e.message;
+    }
+}
+
+function clearResult() {
+    document.getElementById('decryptInput').value = '';
+    document.getElementById('decryptResult').className = 'result-box';
+    document.getElementById('decryptResult').textContent = '等待解密...';
+}
+{% endblock %}

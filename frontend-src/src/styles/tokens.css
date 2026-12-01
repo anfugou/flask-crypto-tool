@@ -1,0 +1,219 @@
+/* ============================================================
+   CIPHERDESK — design tokens
+   World: closed-stack archive. Warm charcoal shelves, one lamp,
+   manila kraft labels, hairline ruled cards, stamped states.
+   ============================================================ */
+
+:root {
+  /* --- surfaces (dark: 闭架书库，夜间) --- */
+  --ink-0: #0a0908;
+  --ink-1: #12100e;
+  --ink-2: #191614;
+  --ink-3: #221e1a;
+
+  --line: #262220;
+  --line-2: #38322c;
+  --line-3: #4a4238;
+
+  /* --- inks --- */
+  --paper: #ebe3d5;
+  --paper-dim: #a99d8c;
+  --paper-faint: #8b7f6f;
+
+  /* --- signals --- */
+  --kraft: #c9903e;
+  --kraft-soft: #8a6329;
+  --seal: #cf4932;
+  --seal-soft: #7a2a1d;
+  --sage: #5c9c81;
+  --sage-soft: #33604c;
+  --slate: #6f8fb8;
+
+  --on-kraft: #171310;
+
+  /* --- type --- */
+  --font-ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", "SF Mono", "Cascadia Code", "Roboto Mono",
+    Consolas, "Liberation Mono", monospace;
+
+  /* --- geometry --- */
+  --r: 0px;
+  --rail-w: 246px;
+  --top-h: 54px;
+
+  /* --- elevation: hairlines, never shadows --- */
+  --ring: 0 0 0 1px var(--kraft);
+  --veil: rgba(5, 4, 3, 0.72);
+}
+
+:root[data-theme="light"] {
+  --ink-0: #f2ece1;
+  --ink-1: #fbf7ef;
+  --ink-2: #f0e8da;
+  --ink-3: #e6dbc8;
+
+  --line: #ddd2be;
+  --line-2: #c9bca5;
+  --line-3: #ab9c82;
+
+  --paper: #241e17;
+  --paper-dim: #5d5347;
+  --paper-faint: #5f5546;
+
+  --kraft: #7a4d0b;
+  --kraft-soft: #a8783a;
+  --seal: #a83220;
+  --seal-soft: #c96a55;
+  --sage: #2e6b53;
+  --sage-soft: #6ea48c;
+  --slate: #3d6390;
+
+  --on-kraft: #fdf9f1;
+  --veil: rgba(38, 30, 20, 0.42);
+}
+
+/* ============================================================ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ink-0);
+  color: var(--paper);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "tnum" 0;
+  transition: background-color 0.24s ease, color 0.24s ease;
+}
+
+/* the room's grain: a breath of texture, never a pattern */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.55;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.014) 0 1px,
+    transparent 1px 4px
+  );
+}
+
+::selection {
+  background: var(--kraft);
+  color: var(--on-kraft);
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* ---------------- type utilities ---------------- */
+.mono {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  letter-spacing: -0.01em;
+}
+
+.caps {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--paper-faint);
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- scrollbars ---------------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--line-3);
+  background-clip: padding-box;
+}
+
+/* ---------------- focus ---------------- */
+:focus-visible {
+  outline: 1px solid var(--kraft);
+  outline-offset: 2px;
+}
+
+/* ---------------- route transition ---------------- */
+.fade-rise-enter-active {
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.fade-rise-leave-active {
+  transition: opacity 0.1s ease;
+}
+.fade-rise-enter-from {
+  opacity: 0;
+  transform: translateY(7px);
+}
+.fade-rise-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

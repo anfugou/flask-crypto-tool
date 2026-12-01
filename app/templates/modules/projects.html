@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>项目管理 - 加解密工具</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f5f5f5;
+            font-size: 15px;
+            color: #333;
+            line-height: 1.6;
+            min-height: 100vh;
+        }
+
+        .project-layout {
+            display: flex;
+            height: 100vh;
+        }
+
+        /* 左侧项目列表 */
+        .project-sidebar {
+            width: 280px;
+            background: white;
+            border-right: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+        }
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .sidebar-header h3 {
+            margin: 0;
+            font-size: 16px;
+            color: #333;
+        }
+        .btn-new {
+            padding: 6px 12px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .btn-new:hover {
+            background: #45a049;
+        }
+        .project-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+        .project-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-bottom: 5px;
+            position: relative;
+        }
+        .project-item:hover {
+            background: #f5f5f5;
+        }
+        .project-item:hover .project-delete-btn {
+            opacity: 1;
+        }
+        .project-delete-btn {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: #c62828;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.2s;
+            font-size: 14px;
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+        .project-delete-btn:hover {
+            background: #ffebee;
+        }
+        .project-item.active {
+            background: #e8f5e9;
+            border: 1px solid #4CAF50;
+        }
+        .project-icon {
+            font-size: 24px;
+        }
+        .project-info {
+            flex: 1;
+            min-width: 0;
+        }
+        .project-name {
+            font-weight: 600;
+            font-size: 14px;
+            color: #333;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .project-mode {
+            font-size: 11px;
+            color: #999;
+            margin-top: 2px;
+        }
+        .empty-hint {
+            text-align: center;
+            color: #999;
+            padding: 30px;
+            font-size: 13px;
+        }
+
+        /* 右侧操作区域 */
+        .project-main {
+            flex: 1;
+            overflow-y: auto;
+            padding: 30px;
+            background: #f9f9f9;
+        }
+        .action-panel {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 25px;
+            border-bottom: 1px solid #eee;
+        }
+        .panel-header h2 {
+            margin: 0;
+            font-size: 20px;
+            color: #333;
+        }
+        .header-actions {
+            display: flex;
+            gap: 10px;
+        }
+        .form-body {
+            padding: 25px;
+        }
+        .form-group {
+            margin-bottom: 18px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 500;
+            color: #555;
+            font-size: 14px;
+        }
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        .form-group textarea {
+            min-height: 80px;
+            resize: vertical;
+        }
+        .form-group input:focus,
+        .form-group textarea:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #4CAF50;
+        }
+        .required {
+            color: #f44336;
+        }
+        .form-row {
+            display: flex;
+            gap: 20px;
+        }
+        .form-col {
+            flex: 1;
+        }
+        .form-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 25px;
+            padding-top: 20px;
+            border-top: 1px solid #eee;
+        }
+
+        /* 项目详情 */
+        .project-detail-body {
+            padding: 25px;
+        }
+        .detail-section {
+            margin-bottom: 25px;
+        }
+        .detail-section:last-child {
+            margin-bottom: 0;
+        }
+        .detail-section h4 {
+            margin: 0 0 15px;
+            font-size: 15px;
+            color: #333;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .detail-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 15px;
+        }
+        .detail-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .detail-label {
+            font-size: 12px;
+            color: #999;
+        }
+        .detail-value {
+            font-size: 14px;
+            color: #333;
+            font-weight: 500;
+        }
+        .detail-value.mono {
+            font-family: monospace;
+            font-size: 13px;
+        }
+        .quick-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .quick-link {
+            padding: 10px 18px;
+            background: #f5f5f5;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            text-decoration: none;
+            color: #333;
+            font-size: 13px;
+            transition: all 0.2s;
+        }
+        .quick-link:hover {
+            background: #e8f5e9;
+            border-color: #4CAF50;
+            color: #4CAF50;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+        .empty-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        .btn-primary {
+            background: #4CAF50;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #45a049;
+        }
+        .btn-secondary {
+            background: #f5f5f5;
+            color: #333;
+            border: 1px solid #ddd;
+        }
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+        .btn-small {
+            padding: 6px 14px;
+            font-size: 13px;
+        }
+
+        /* 暗色模式 */
+        body.dark-mode {
+            background: #1a1a1a;
+            color: #e0e0e0;
+        }
+        body.dark-mode .project-sidebar {
+            background: #2d2d2d;
+            border-color: #444;
+        }
+        body.dark-mode .sidebar-header {
+            border-color: #444;
+        }
+        body.dark-mode .sidebar-header h3 {
+            color: #e0e0e0;
+        }
+        body.dark-mode .project-item:hover {
+            background: #3d3d3d;
+        }
+        body.dark-mode .project-delete-btn:hover {
+            background: #4a1c1c;
+        }
+        body.dark-mode .project-item.active {
+            background: #1e3a1e;
+            border-color: #4CAF50;
+        }
+        body.dark-mode .project-name {
+            color: #e0e0e0;
+        }
+        body.dark-mode .project-main {
+            background: #1a1a1a;
+        }
+        body.dark-mode .action-panel {
+            background: #2d2d2d;
+        }
+        body.dark-mode .panel-header {
+            border-color: #444;
+        }
+        body.dark-mode .panel-header h2 {
+            color: #e0e0e0;
+        }
+        body.dark-mode .form-group input,
+        body.dark-mode .form-group textarea,
+        body.dark-mode .form-group select {
+            background: #1a1a1a;
+            color: #e0e0e0;
+            border-color: #555;
+        }
+        body.dark-mode .quick-link {
+            background: #3d3d3d;
+            border-color: #555;
+            color: #e0e0e0;
+        }
+    </style>
+</head>
+<body>
+<div class="project-layout">
+    <!-- 左侧：项目列表 -->
+    <aside class="project-sidebar">
+        <div class="sidebar-header">
+            <h3>📁 我的项目</h3>
+            <button class="btn-new" onclick="showCreateForm()">➕ 新建</button>
+        </div>
+        <a href="/cipherdesk" style="display:flex;align-items:center;gap:10px;padding:12px 20px;background:linear-gradient(135deg,#c9903e,#a67528);color:white;text-decoration:none;font-size:13px;font-weight:600;border-bottom:1px solid #e0e0e0;">
+            <span>🗄️</span>
+            <span>CIPHERDESK 密钥台</span>
+            <span style="margin-left:auto;font-size:10px;opacity:0.8;">→</span>
+        </a>
+        <div class="project-list">
+            {% if projects %}
+            {% for project in projects %}
+            <div class="project-item {% if loop.first %}active{% endif %}" data-id="{{ project.id }}" onclick="selectProject({{ project.id }})">
+                <span class="project-icon">📂</span>
+                <div class="project-info">
+                    <div class="project-name">{{ project.name }}</div>
+                    <div class="project-mode">{{ project.get_algorithms() | join('+') }}</div>
+                </div>
+                <button class="project-delete-btn" onclick="event.stopPropagation(); deleteProject({{ project.id }}, '{{ project.name }}')" title="删除项目">🗑️</button>
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="empty-hint">暂无项目，点击上方新建</div>
+            {% endif %}
+        </div>
+    </aside>
+
+    <!-- 右侧：操作区域 -->
+    <main class="project-main">
+        <!-- 新建项目表单（默认隐藏） -->
+        <div id="createForm" class="action-panel" style="display:none;">
+            <div class="panel-header">
+                <h2>➕ 新建项目</h2>
+            </div>
+            <div class="form-body">
+                <div class="form-group">
+                    <label>项目名称 <span class="required">*</span></label>
+                    <input type="text" id="newProjectName" placeholder="输入项目名称">
+                </div>
+                <div class="form-group">
+                    <label>项目描述</label>
+                    <textarea id="newProjectDesc" placeholder="描述项目用途（可选）"></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-col">
+                        <div class="form-group">
+                            <label>加密算法组合 <span class="required">*</span></label>
+                            <div style="display:flex;flex-wrap:wrap;gap:10px;padding:10px;border:1px solid #ddd;border-radius:6px;">
+                                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+                                    <input type="checkbox" name="algo" value="SM2" onchange="updateAlgoDisplay()"> SM2
+                                </label>
+                                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+                                    <input type="checkbox" name="algo" value="SM3" onchange="updateAlgoDisplay()"> SM3
+                                </label>
+                                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;" checked>
+                                    <input type="checkbox" name="algo" value="SM4" checked onchange="updateAlgoDisplay()"> SM4
+                                </label>
+                                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+                                    <input type="checkbox" name="algo" value="AES" onchange="updateAlgoDisplay()"> AES
+                                </label>
+                            </div>
+                            <small style="color:#999;margin-top:5px;display:block;">可多选，如 SM2+SM4、SM2+SM3+SM4</small>
+                        </div>
+                    </div>
+                </div>
+                <div id="algoConfigArea">
+                    <div class="form-row">
+                        <div class="form-col">
+                            <div class="form-group" id="sm4ModeGroup">
+                                <label>SM4 模式</label>
+                                <select id="newProjectMode">
+                                    <option value="ECB">ECB</option>
+                                    <option value="CBC">CBC</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-col">
+                            <div class="form-group" id="sm4KeyGroup">
+                                <label>SM4 密钥</label>
+                                <input type="text" id="newProjectKey" value="0123456789ABCDEF0123456789ABCDEF">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group" id="sm2PubKeyGroup" style="display:none;">
+                        <label>SM2 公钥</label>
+                        <input type="text" id="newProjectSm2Pub" placeholder="输入 SM2 公钥">
+                    </div>
+                    <div class="form-group" id="sm2PrivKeyGroup" style="display:none;">
+                        <label>SM2 私钥</label>
+                        <input type="text" id="newProjectSm2Priv" placeholder="输入 SM2 私钥（用于解密）">
+                    </div>
+                    <div class="form-group" id="sm3SaltGroup" style="display:none;">
+                        <label>SM3 盐值</label>
+                        <input type="text" id="newProjectSm3Salt" placeholder="输入 SM3 哈希盐值（可选）">
+                    </div>
+                    <div class="form-row" id="aesConfigRow" style="display:none;">
+                        <div class="form-col">
+                            <div class="form-group">
+                                <label>AES 模式</label>
+                                <select id="newProjectAesMode">
+                                    <option value="ECB">ECB</option>
+                                    <option value="CBC">CBC</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-col">
+                            <div class="form-group">
+                                <label>AES 密钥</label>
+                                <input type="text" id="newProjectAesKey" placeholder="输入 AES 密钥">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn-secondary" onclick="hideCreateForm()">取消</button>
+                    <button class="btn btn-primary" onclick="createProject()">创建项目</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 项目详情（默认显示第一个项目） -->
+        <div id="detailPanel" class="action-panel">
+            {% if projects %}
+            {% set project = projects[0] %}
+            <div class="panel-header">
+                <h2>📂 {{ project.name }}</h2>
+                <div class="header-actions">
+                    <button class="btn btn-secondary btn-small" onclick="editProject({{ project.id }})">⚙️ 编辑</button>
+                    <button class="btn btn-secondary btn-small" style="background:#ffebee;color:#c62828;border-color:#ef9a9a;" onclick="deleteProject({{ project.id }}, '{{ project.name }}')">🗑️ 删除</button>
+                    <button class="btn btn-primary btn-small" onclick="enterProject({{ project.id }})">进入项目 →</button>
+                </div>
+            </div>
+            <div class="project-detail-body">
+                <div class="detail-section">
+                    <h4>📋 基本信息</h4>
+                    <div class="detail-grid">
+                        <div class="detail-item">
+                            <span class="detail-label">项目名称</span>
+                            <span class="detail-value">{{ project.name }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">项目描述</span>
+                            <span class="detail-value">{{ project.description or '暂无描述' }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">创建时间</span>
+                            <span class="detail-value">{{ project.created_at.strftime('%Y-%m-%d %H:%M') if project.created_at else '-' }}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="detail-section">
+                    <h4>🔐 加密配置</h4>
+                    <div class="detail-grid">
+                        <div class="detail-item">
+                            <span class="detail-label">算法组合</span>
+                            <span class="detail-value" style="color:#4CAF50;font-weight:600;">{{ project.get_algorithms() | join(' + ') }}</span>
+                        </div>
+                        {% if 'SM4' in project.get_algorithms() %}
+                        <div class="detail-item">
+                            <span class="detail-label">SM4 模式</span>
+                            <span class="detail-value mono">{{ project.sm4_mode or 'ECB' }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">SM4 密钥</span>
+                            <span class="detail-value mono">{{ (project.sm4_key or '')[:16] }}...</span>
+                        </div>
+                        {% endif %}
+                        {% if 'SM2' in project.get_algorithms() %}
+                        <div class="detail-item">
+                            <span class="detail-label">SM2 公钥</span>
+                            <span class="detail-value mono">{{ (project.sm2_public_key or '')[:20] }}...</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">SM2 私钥</span>
+                            <span class="detail-value mono">{% if project.sm2_private_key %}已配置{% else %}未配置{% endif %}</span>
+                        </div>
+                        {% endif %}
+                        {% if 'SM3' in project.get_algorithms() %}
+                        <div class="detail-item">
+                            <span class="detail-label">SM3 盐值</span>
+                            <span class="detail-value mono">{% if project.sm3_salt %}已配置{% else %}未配置{% endif %}</span>
+                        </div>
+                        {% endif %}
+                        {% if 'AES' in project.get_algorithms() %}
+                        <div class="detail-item">
+                            <span class="detail-label">AES 模式</span>
+                            <span class="detail-value mono">{{ project.aes_mode or 'ECB' }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">AES 密钥</span>
+                            <span class="detail-value mono">{% if project.aes_key %}已配置{% else %}未配置{% endif %}</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="detail-section">
+                    <h4>🚀 快速入口</h4>
+                    <div class="quick-links">
+                        <a href="/project/{{ project.id }}/module/sm4_decrypt" class="quick-link">🔓 SM4 解密</a>
+                        <a href="/project/{{ project.id }}/module/sm4_encrypt" class="quick-link">🔒 SM4 加密</a>
+                        <a href="/project/{{ project.id }}/module/sm2_decrypt" class="quick-link">🔑 SM2 解密</a>
+                        <a href="/project/{{ project.id }}/module/batch" class="quick-link">⚡ 批量处理</a>
+                        <a href="/project/{{ project.id }}/module/aes" class="quick-link">🔏 AES</a>
+                        <a href="/project/{{ project.id }}/module/hash" class="quick-link">#️⃣ Hash</a>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-icon">📁</div>
+                <h3>暂无项目</h3>
+                <p>点击左侧"新建"按钮创建您的第一个项目</p>
+            </div>
+            {% endif %}
+        </div>
+    </main>
+</div>
+
+<script>
+// 更新算法配置区域显示
+function updateAlgoDisplay() {
+    const checkboxes = document.querySelectorAll('input[name="algo"]:checked');
+    const algos = Array.from(checkboxes).map(cb => cb.value);
+
+    // SM4 配置
+    document.getElementById('sm4ModeGroup').style.display = algos.includes('SM4') ? '' : 'none';
+    document.getElementById('sm4KeyGroup').style.display = algos.includes('SM4') ? '' : 'none';
+
+    // SM2 配置
+    document.getElementById('sm2PubKeyGroup').style.display = algos.includes('SM2') ? '' : 'none';
+    document.getElementById('sm2PrivKeyGroup').style.display = algos.includes('SM2') ? '' : 'none';
+
+    // SM3 配置
+    document.getElementById('sm3SaltGroup').style.display = algos.includes('SM3') ? '' : 'none';
+
+    // AES 配置
+    document.getElementById('aesConfigRow').style.display = algos.includes('AES') ? '' : 'none';
+}
+
+// 获取选中的算法
+function getSelectedAlgos() {
+    const checkboxes = document.querySelectorAll('input[name="algo"]:checked');
+    return Array.from(checkboxes).map(cb => cb.value);
+}
+
+function showCreateForm() {
+    document.getElementById('createForm').style.display = 'block';
+    document.getElementById('detailPanel').style.display = 'none';
+    updateAlgoDisplay();
+}
+
+function hideCreateForm() {
+    document.getElementById('createForm').style.display = 'none';
+    document.getElementById('detailPanel').style.display = 'block';
+}
+
+async function createProject() {
+    const name = document.getElementById('newProjectName').value.trim();
+    const description = document.getElementById('newProjectDesc').value.trim();
+    const algorithms = getSelectedAlgos();
+
+    if (!name) {
+        alert('请输入项目名称');
+        return;
+    }
+
+    if (algorithms.length === 0) {
+        alert('请至少选择一个加密算法');
+        return;
+    }
+
+    const data = {
+        name,
+        description,
+        algorithms: algorithms
+    };
+
+    // SM4 配置
+    if (algorithms.includes('SM4')) {
+        data.sm4_mode = document.getElementById('newProjectMode').value;
+        data.sm4_key = document.getElementById('newProjectKey').value.trim();
+    }
+
+    // SM2 配置
+    if (algorithms.includes('SM2')) {
+        data.sm2_public_key = document.getElementById('newProjectSm2Pub').value.trim();
+        data.sm2_private_key = document.getElementById('newProjectSm2Priv').value.trim();
+    }
+
+    // SM3 配置
+    if (algorithms.includes('SM3')) {
+        data.sm3_salt = document.getElementById('newProjectSm3Salt').value.trim();
+    }
+
+    // AES 配置
+    if (algorithms.includes('AES')) {
+        data.aes_mode = document.getElementById('newProjectAesMode').value;
+        data.aes_key = document.getElementById('newProjectAesKey').value.trim();
+    }
+
+    try {
+        const response = await fetch('/api/projects', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        });
+        const result = await response.json();
+        if (result.success) {
+            location.reload();
+        } else {
+            alert('创建失败: ' + result.error);
+        }
+    } catch (e) {
+        alert('请求失败: ' + e.message);
+    }
+}
+
+async function selectProject(id) {
+    // 直接跳转到项目详情页
+    location.href = '/project/' + id;
+}
+
+function editProject(id) {
+    alert('编辑功能开发中');
+}
+
+async function deleteProject(id, name) {
+    if (!confirm(`确定要删除项目「${name}」吗？\n此操作不可恢复！`)) {
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/projects/' + id, {
+            method: 'DELETE',
+            headers: {'Content-Type': 'application/json'}
+        });
+        const data = await response.json();
+        if (data.success) {
+            location.reload();
+        } else {
+            alert('删除失败: ' + data.error);
+        }
+    } catch (e) {
+        alert('请求失败: ' + e.message);
+    }
+}
+
+function enterProject(id) {
+    location.href = '/project/' + id;
+}
+</script>
+</body>
+</html>

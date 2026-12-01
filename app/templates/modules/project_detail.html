@@ -1,0 +1,786 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} - 加解密工具{% endblock %}
+
+{% block content %}
+<!-- 项目信息 -->
+<div class="project-info-card">
+    <div class="project-info-header">
+        <span class="project-icon-large">📂</span>
+        <div class="project-info-text">
+            <h2>{{ project.name }}</h2>
+            <p>{{ project.description or '暂无描述' }}</p>
+        </div>
+    </div>
+    <div class="project-actions">
+        <a href="/" class="btn btn-secondary">← 返回项目列表</a>
+    </div>
+</div>
+
+<!-- 加解密配置 -->
+<div class="content-panel">
+    <div class="panel-header">
+        <span class="panel-title">🔐 加密配置方案</span>
+        <button class="btn btn-primary btn-small" onclick="showCreateConfig()">+ 新建配置</button>
+    </div>
+
+    {% if configs %}
+    <!-- 配置列表 -->
+    <div class="config-list">
+        {% for config in configs %}
+        <div class="config-card" data-config-id="{{ config.id }}">
+            <div class="config-card-header">
+                <div class="config-card-title">
+                    <span class="config-name">{{ config.name }}</span>
+                    {% if config.is_default %}<span class="config-badge default">默认</span>{% endif %}
+                </div>
+                <div class="config-card-actions">
+                    <button class="btn btn-small btn-secondary" onclick="editConfig({{ config.id }})">编辑</button>
+                    <button class="btn btn-small btn-danger" onclick="deleteConfig({{ config.id }}, '{{ config.name }}')">删除</button>
+                </div>
+            </div>
+
+            <!-- 算法标签 -->
+            <div class="config-section">
+                <div class="algo-tags">
+                    {% for algo in config.get_algorithms() %}
+                    <span class="algo-tag">{{ algo }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- 配置详情 -->
+            {% if 'SM4' in config.get_algorithms() %}
+            <div class="config-section">
+                <div class="config-label">SM4 配置</div>
+                <div class="config-grid">
+                    <div class="config-item">
+                        <span class="config-key">模式</span>
+                        <span class="config-value mono">{{ config.sm4_mode or 'ECB' }}</span>
+                    </div>
+                    <div class="config-item">
+                        <span class="config-key">密钥</span>
+                        <span class="config-value mono">{{ config.sm4_key or '未配置' }}</span>
+                    </div>
+                    {% if config.sm4_iv %}
+                    <div class="config-item">
+                        <span class="config-key">IV</span>
+                        <span class="config-value mono">{{ config.sm4_iv }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if 'SM2' in config.get_algorithms() %}
+            <div class="config-section">
+                <div class="config-label">SM2 配置</div>
+                <div class="config-grid">
+                    <div class="config-item full-width">
+                        <span class="config-key">公钥</span>
+                        <span class="config-value mono">{{ config.sm2_public_key or '未配置' }}</span>
+                    </div>
+                    <div class="config-item full-width">
+                        <span class="config-key">私钥</span>
+                        <span class="config-value mono">{{ config.sm2_private_key or '未配置' }}</span>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if 'SM3' in config.get_algorithms() %}
+            <div class="config-section">
+                <div class="config-label">SM3 配置</div>
+                <div class="config-grid">
+                    <div class="config-item full-width">
+                        <span class="config-key">盐值</span>
+                        <span class="config-value mono">{{ config.sm3_salt or '未配置' }}</span>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if 'AES' in config.get_algorithms() %}
+            <div class="config-section">
+                <div class="config-label">AES 配置</div>
+                <div class="config-grid">
+                    <div class="config-item">
+                        <span class="config-key">模式</span>
+                        <span class="config-value mono">{{ config.aes_mode or 'ECB' }}</span>
+                    </div>
+                    <div class="config-item">
+                        <span class="config-key">密钥</span>
+                        <span class="config-value mono">{{ config.aes_key or '未配置' }}</span>
+                    </div>
+                    {% if config.aes_iv %}
+                    <div class="config-item">
+                        <span class="config-key">IV</span>
+                        <span class="config-value mono">{{ config.aes_iv }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-config">
+        <p>暂无加密配置，点击上方按钮创建</p>
+    </div>
+    {% endif %}
+</div>
+
+<!-- 新建/编辑配置弹窗 -->
+<div id="configModal" class="modal" style="display:none;">
+    <div class="modal-content modal-large">
+        <h3 id="configModalTitle">新建加密配置</h3>
+
+        <div class="form-group">
+            <label>配置名称 *</label>
+            <input type="text" id="cfgName" placeholder="如：生产配置、测试配置">
+        </div>
+
+        <div class="form-group">
+            <label>
+                <input type="checkbox" id="cfgIsDefault"> 设为默认配置
+            </label>
+        </div>
+
+        <div class="form-group">
+            <label>选择算法组合</label>
+            <div class="algo-checkboxes">
+                <label><input type="checkbox" name="cfg_algo" value="SM2" onchange="toggleCfgAlgo()"> SM2 (非对称加密)</label>
+                <label><input type="checkbox" name="cfg_algo" value="SM3" onchange="toggleCfgAlgo()"> SM3 (哈希)</label>
+                <label><input type="checkbox" name="cfg_algo" value="SM4" onchange="toggleCfgAlgo()" checked> SM4 (对称加密)</label>
+                <label><input type="checkbox" name="cfg_algo" value="AES" onchange="toggleCfgAlgo()"> AES (对称加密)</label>
+            </div>
+        </div>
+
+        <!-- SM4 配置 -->
+        <div id="cfgSm4Section" class="config-form-section">
+            <h4>SM4 配置</h4>
+            <div class="form-row">
+                <div class="form-col" style="flex:0 0 120px;">
+                    <label>模式</label>
+                    <select id="cfgSm4Mode">
+                        <option value="ECB">ECB</option>
+                        <option value="CBC">CBC</option>
+                    </select>
+                </div>
+                <div class="form-col">
+                    <label>密钥 (32位hex)</label>
+                    <input type="text" id="cfgSm4Key" placeholder="输入 SM4 密钥">
+                </div>
+            </div>
+            <div class="form-group" id="cfgSm4IvGroup" style="display:none;">
+                <label>IV (CBC模式需要)</label>
+                <input type="text" id="cfgSm4Iv" placeholder="输入 IV">
+            </div>
+        </div>
+
+        <!-- SM2 配置 -->
+        <div id="cfgSm2Section" class="config-form-section" style="display:none;">
+            <h4>SM2 配置</h4>
+            <div class="form-group">
+                <label>公钥</label>
+                <input type="text" id="cfgSm2PubKey" placeholder="输入 SM2 公钥">
+            </div>
+            <div class="form-group">
+                <label>私钥 (用于解密)</label>
+                <input type="text" id="cfgSm2PrivKey" placeholder="输入 SM2 私钥">
+            </div>
+        </div>
+
+        <!-- SM3 配置 -->
+        <div id="cfgSm3Section" class="config-form-section" style="display:none;">
+            <h4>SM3 配置</h4>
+            <div class="form-group">
+                <label>盐值 (可选)</label>
+                <input type="text" id="cfgSm3Salt" placeholder="输入 SM3 盐值">
+            </div>
+        </div>
+
+        <!-- AES 配置 -->
+        <div id="cfgAesSection" class="config-form-section" style="display:none;">
+            <h4>AES 配置</h4>
+            <div class="form-row">
+                <div class="form-col" style="flex:0 0 120px;">
+                    <label>模式</label>
+                    <select id="cfgAesMode">
+                        <option value="ECB">ECB</option>
+                        <option value="CBC">CBC</option>
+                    </select>
+                </div>
+                <div class="form-col">
+                    <label>密钥</label>
+                    <input type="text" id="cfgAesKey" placeholder="输入 AES 密钥">
+                </div>
+            </div>
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeConfigModal()">取消</button>
+            <button class="btn btn-primary" id="cfgSaveBtn" onclick="saveConfig()">保存</button>
+        </div>
+    </div>
+</div>
+
+<!-- 功能入口 -->
+<div class="content-panel">
+    <div class="panel-header">
+        <span class="panel-title">🚀 选择功能</span>
+    </div>
+
+    {% set all_algos = [] %}
+    {% for config in configs %}
+        {% for algo in config.get_algorithms() %}
+            {% if algo not in all_algos %}
+                {% if all_algos.append(algo) %}{% endif %}
+            {% endif %}
+        {% endfor %}
+    {% endfor %}
+
+    <div class="feature-grid">
+        {% if 'SM4' in all_algos %}
+        <a href="/project/{{ project.id }}/module/sm4_decrypt" class="feature-card">
+            <span class="feature-icon">🔓</span>
+            <span class="feature-name">SM4 解密</span>
+            <span class="feature-desc">解密 SM4 加密的数据</span>
+        </a>
+        <a href="/project/{{ project.id }}/module/sm4_encrypt" class="feature-card">
+            <span class="feature-icon">🔒</span>
+            <span class="feature-name">SM4 加密</span>
+            <span class="feature-desc">加密数据为 SM4 密文</span>
+        </a>
+        {% endif %}
+        {% if 'SM2' in all_algos %}
+        <a href="/project/{{ project.id }}/module/sm2_decrypt" class="feature-card">
+            <span class="feature-icon">🔑</span>
+            <span class="feature-name">SM2 解密</span>
+            <span class="feature-desc">使用私钥解密 SM2 数据</span>
+        </a>
+        {% endif %}
+        <a href="/project/{{ project.id }}/module/batch" class="feature-card">
+            <span class="feature-icon">⚡</span>
+            <span class="feature-name">批量处理</span>
+            <span class="feature-desc">批量加密或解密</span>
+        </a>
+        <a href="/project/{{ project.id }}/module/build" class="feature-card">
+            <span class="feature-icon">📦</span>
+            <span class="feature-name">构造请求</span>
+            <span class="feature-desc">构造完整加密请求</span>
+        </a>
+        <a href="/project/{{ project.id }}/module/forward" class="feature-card">
+            <span class="feature-icon">🌐</span>
+            <span class="feature-name">请求转发</span>
+            <span class="feature-desc">转发请求到目标服务器</span>
+        </a>
+        <a href="/project/{{ project.id }}/module/rsa" class="feature-card">
+            <span class="feature-icon">🔐</span>
+            <span class="feature-name">RSA</span>
+            <span class="feature-desc">RSA 加解密</span>
+        </a>
+        {% if 'AES' in all_algos %}
+        <a href="/project/{{ project.id }}/module/aes" class="feature-card">
+            <span class="feature-icon">🔏</span>
+            <span class="feature-name">AES</span>
+            <span class="feature-desc">AES 加解密</span>
+        </a>
+        {% endif %}
+        <a href="/project/{{ project.id }}/module/hash" class="feature-card">
+            <span class="feature-icon">#️⃣</span>
+            <span class="feature-name">Hash</span>
+            <span class="feature-desc">计算数据哈希值</span>
+        </a>
+    </div>
+</div>
+
+
+<style>
+.project-info-card {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border-radius: 12px;
+    padding: 25px;
+    margin-bottom: 20px;
+    color: white;
+}
+.project-info-header {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 15px;
+}
+.project-icon-large {
+    font-size: 36px;
+}
+.project-info-text h2 {
+    margin: 0;
+    font-size: 22px;
+}
+.project-info-text p {
+    margin: 5px 0 0;
+    opacity: 0.9;
+    font-size: 14px;
+}
+.project-actions {
+    display: flex;
+    gap: 10px;
+}
+.project-actions .btn {
+    margin: 0;
+}
+
+/* 配置列表 */
+.config-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    padding: 20px 25px;
+}
+.config-card {
+    border: 1px solid #e0e0e0;
+    border-radius: 10px;
+    overflow: hidden;
+}
+.config-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 20px;
+    background: #f9f9f9;
+    border-bottom: 1px solid #e0e0e0;
+}
+.config-card-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.config-name {
+    font-weight: 600;
+    font-size: 15px;
+}
+.config-badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-weight: 500;
+}
+.config-badge.default {
+    background: #e8f5e9;
+    color: #2e7d32;
+}
+.config-card-actions {
+    display: flex;
+    gap: 8px;
+}
+
+/* 配置区域样式 */
+.config-section {
+    padding: 15px 20px;
+    border-bottom: 1px solid #f0f0f0;
+}
+.config-section:last-child {
+    border-bottom: none;
+}
+.config-label {
+    font-weight: 600;
+    font-size: 14px;
+    color: #333;
+    margin-bottom: 12px;
+}
+.config-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 15px;
+}
+.config-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.config-item.full-width {
+    grid-column: 1 / -1;
+}
+.config-key {
+    font-size: 12px;
+    color: #999;
+}
+.config-value {
+    font-size: 14px;
+    color: #333;
+    word-break: break-all;
+}
+.config-value.mono {
+    font-family: monospace;
+    font-size: 13px;
+}
+.algo-tags {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.algo-tag {
+    padding: 6px 16px;
+    background: #e8f5e9;
+    color: #2e7d32;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 500;
+}
+.algo-checkboxes {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+.algo-checkboxes label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+/* 空状态 */
+.empty-config {
+    padding: 40px 20px;
+    text-align: center;
+    color: #999;
+}
+
+/* 配置表单弹窗 */
+.config-form-section {
+    padding: 15px;
+    margin: 10px 0;
+    background: #f9f9f9;
+    border-radius: 8px;
+    border: 1px solid #e0e0e0;
+}
+.config-form-section h4 {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    color: #333;
+}
+
+/* 弹窗加大 */
+.modal-large {
+    max-width: 700px;
+    width: 90%;
+}
+
+.form-row {
+    display: flex;
+    gap: 15px;
+    margin-bottom: 15px;
+}
+.form-col {
+    flex: 1;
+}
+.form-col label {
+    display: block;
+    font-size: 12px;
+    color: #666;
+    margin-bottom: 6px;
+}
+.form-col input,
+.form-col select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 14px;
+}
+.form-group {
+    margin-bottom: 15px;
+}
+.form-group label {
+    display: block;
+    font-size: 12px;
+    color: #666;
+    margin-bottom: 6px;
+}
+.form-group input[type="text"] {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+.feature-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 15px;
+    padding: 25px;
+}
+.feature-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    background: #f9f9f9;
+    border: 1px solid #e0e0e0;
+    border-radius: 10px;
+    text-decoration: none;
+    color: inherit;
+    transition: all 0.2s;
+    text-align: center;
+}
+.feature-card:hover {
+    border-color: #4CAF50;
+    background: #e8f5e9;
+    transform: translateY(-2px);
+}
+.feature-icon {
+    font-size: 28px;
+    margin-bottom: 8px;
+}
+.feature-name {
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 4px;
+}
+.feature-desc {
+    font-size: 12px;
+    color: #666;
+}
+
+/* 暗色模式 */
+body.dark-mode .config-section {
+    border-color: #444;
+}
+body.dark-mode .config-label {
+    color: #e0e0e0;
+}
+body.dark-mode .config-key {
+    color: #999;
+}
+body.dark-mode .config-value {
+    color: #e0e0e0;
+}
+body.dark-mode .algo-tag {
+    background: #1e3a1e;
+    color: #81c784;
+}
+body.dark-mode .feature-card {
+    background: #2d2d2d;
+    border-color: #444;
+}
+body.dark-mode .feature-card:hover {
+    background: #3d3d3d;
+}
+body.dark-mode .config-card {
+    border-color: #444;
+}
+body.dark-mode .config-card-header {
+    background: #1a1a1a;
+    border-color: #444;
+}
+body.dark-mode .config-name {
+    color: #e0e0e0;
+}
+body.dark-mode .config-badge.default {
+    background: #1e3a1e;
+    color: #81c784;
+}
+body.dark-mode .config-form-section {
+    background: #1a1a1a;
+    border-color: #444;
+}
+body.dark-mode .config-form-section h4 {
+    color: #e0e0e0;
+}
+body.dark-mode .form-col input,
+body.dark-mode .form-col select,
+body.dark-mode .form-group input[type="text"] {
+    background: #1a1a1a;
+    color: #e0e0e0;
+    border-color: #555;
+}
+body.dark-mode .empty-config {
+    color: #666;
+}
+</style>
+
+<script>
+const projectId = {{ project.id }};
+let editingConfigId = null;
+
+// ====== 配置弹窗 ======
+
+function showCreateConfig() {
+    editingConfigId = null;
+    document.getElementById('configModalTitle').textContent = '新建加密配置';
+    document.getElementById('cfgName').value = '';
+    document.getElementById('cfgIsDefault').checked = false;
+
+    // 重置算法选择
+    document.querySelectorAll('input[name="cfg_algo"]').forEach(cb => {
+        cb.checked = (cb.value === 'SM4');
+    });
+    toggleCfgAlgo();
+
+    // 清空密钥字段
+    document.getElementById('cfgSm4Mode').value = 'ECB';
+    document.getElementById('cfgSm4Key').value = '';
+    document.getElementById('cfgSm4Iv').value = '';
+    document.getElementById('cfgSm2PubKey').value = '';
+    document.getElementById('cfgSm2PrivKey').value = '';
+    document.getElementById('cfgSm3Salt').value = '';
+    document.getElementById('cfgAesMode').value = 'ECB';
+    document.getElementById('cfgAesKey').value = '';
+
+    document.getElementById('configModal').style.display = 'flex';
+}
+
+async function editConfig(configId) {
+    editingConfigId = configId;
+    document.getElementById('configModalTitle').textContent = '编辑加密配置';
+
+    try {
+        const res = await fetch(`/api/configs/${configId}`);
+        const data = await res.json();
+        if (!data.success) {
+            alert('获取配置失败: ' + data.error);
+            return;
+        }
+
+        const cfg = data.config;
+        document.getElementById('cfgName').value = cfg.name;
+        document.getElementById('cfgIsDefault').checked = cfg.is_default;
+
+        // 设置算法选择
+        const algos = cfg.algorithms || ['SM4'];
+        document.querySelectorAll('input[name="cfg_algo"]').forEach(cb => {
+            cb.checked = algos.includes(cb.value);
+        });
+        toggleCfgAlgo();
+
+        // 填充密钥
+        document.getElementById('cfgSm4Mode').value = cfg.sm4_mode || 'ECB';
+        document.getElementById('cfgSm4Key').value = cfg.sm4_key || '';
+        document.getElementById('cfgSm4Iv').value = cfg.sm4_iv || '';
+        document.getElementById('cfgSm2PubKey').value = cfg.sm2_public_key || '';
+        document.getElementById('cfgSm2PrivKey').value = cfg.sm2_private_key || '';
+        document.getElementById('cfgSm3Salt').value = cfg.sm3_salt || '';
+        document.getElementById('cfgAesMode').value = cfg.aes_mode || 'ECB';
+        document.getElementById('cfgAesKey').value = cfg.aes_key || '';
+
+        document.getElementById('configModal').style.display = 'flex';
+    } catch (e) {
+        alert('请求失败: ' + e.message);
+    }
+}
+
+function closeConfigModal() {
+    document.getElementById('configModal').style.display = 'none';
+    editingConfigId = null;
+}
+
+function toggleCfgAlgo() {
+    const algos = Array.from(document.querySelectorAll('input[name="cfg_algo"]:checked')).map(cb => cb.value);
+    document.getElementById('cfgSm4Section').style.display = algos.includes('SM4') ? '' : 'none';
+    document.getElementById('cfgSm2Section').style.display = algos.includes('SM2') ? '' : 'none';
+    document.getElementById('cfgSm3Section').style.display = algos.includes('SM3') ? '' : 'none';
+    document.getElementById('cfgAesSection').style.display = algos.includes('AES') ? '' : 'none';
+
+    // SM4 CBC 时显示 IV
+    const sm4Mode = document.getElementById('cfgSm4Mode').value;
+    document.getElementById('cfgSm4IvGroup').style.display = (algos.includes('SM4') && sm4Mode === 'CBC') ? '' : 'none';
+}
+
+// SM4 mode 切换时更新 IV 可见性
+document.addEventListener('change', function(e) {
+    if (e.target.id === 'cfgSm4Mode') {
+        const algos = Array.from(document.querySelectorAll('input[name="cfg_algo"]:checked')).map(cb => cb.value);
+        document.getElementById('cfgSm4IvGroup').style.display = (algos.includes('SM4') && e.target.value === 'CBC') ? '' : 'none';
+    }
+});
+
+async function saveConfig() {
+    const name = document.getElementById('cfgName').value.trim();
+    if (!name) {
+        alert('请输入配置名称');
+        return;
+    }
+
+    const algorithms = Array.from(document.querySelectorAll('input[name="cfg_algo"]:checked')).map(cb => cb.value);
+    if (algorithms.length === 0) {
+        alert('请至少选择一个加密算法');
+        return;
+    }
+
+    const data = {
+        name: name,
+        is_default: document.getElementById('cfgIsDefault').checked,
+        algorithms: algorithms
+    };
+
+    if (algorithms.includes('SM4')) {
+        data.sm4_mode = document.getElementById('cfgSm4Mode').value;
+        data.sm4_key = document.getElementById('cfgSm4Key').value.trim();
+        data.sm4_iv = document.getElementById('cfgSm4Iv').value.trim();
+    }
+
+    if (algorithms.includes('SM2')) {
+        data.sm2_public_key = document.getElementById('cfgSm2PubKey').value.trim();
+        data.sm2_private_key = document.getElementById('cfgSm2PrivKey').value.trim();
+    }
+
+    if (algorithms.includes('SM3')) {
+        data.sm3_salt = document.getElementById('cfgSm3Salt').value.trim();
+    }
+
+    if (algorithms.includes('AES')) {
+        data.aes_mode = document.getElementById('cfgAesMode').value;
+        data.aes_key = document.getElementById('cfgAesKey').value.trim();
+    }
+
+    try {
+        let url, method;
+        if (editingConfigId) {
+            url = `/api/configs/${editingConfigId}`;
+            method = 'PUT';
+        } else {
+            url = `/api/projects/${projectId}/configs`;
+            method = 'POST';
+        }
+
+        const response = await fetch(url, {
+            method: method,
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        });
+        const result = await response.json();
+        if (result.success) {
+            location.reload();
+        } else {
+            alert('保存失败: ' + result.error);
+        }
+    } catch (e) {
+        alert('请求失败: ' + e.message);
+    }
+}
+
+async function deleteConfig(configId, configName) {
+    if (!confirm(`确定删除配置"${configName}"吗？`)) return;
+
+    try {
+        const response = await fetch(`/api/configs/${configId}`, { method: 'DELETE' });
+        const result = await response.json();
+        if (result.success) {
+            location.reload();
+        } else {
+            alert('删除失败: ' + result.error);
+        }
+    } catch (e) {
+        alert('请求失败: ' + e.message);
+    }
+}
+
+// 点击弹窗外部关闭
+document.getElementById('configModal')?.addEventListener('click', function(e) {
+    if (e.target === this) closeConfigModal();
+});
+</script>
+{% endblock %}
