@@ -206,6 +206,88 @@ async function doBatch() {
   }
 }
 
+/* ==================== 数字信封 ==================== */
+const envelopeTab = ref("create");
+const envelope = reactive({
+  recipientPublicKey: "",
+  plaintext: "",
+  mode: "ECB",
+  expireHours: null,
+  output: null,
+  loading: false,
+  parseJson: "",
+  privateKey: "",
+  parseResult: null,
+});
+
+async function doCreateEnvelope() {
+  if (!envelope.plaintext.trim()) { toast("请输入明文数据", "bad"); return; }
+  if (!envelope.recipientPublicKey.trim()) { toast("请输入接收方公钥", "bad"); return; }
+  envelope.loading = true;
+  envelope.output = null;
+  try {
+    const res = await fetch("/api/digital-envelope/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        plaintext: envelope.plaintext,
+        public_key: envelope.recipientPublicKey,
+        key_type: "sm4",
+        mode: envelope.mode,
+        expire_hours: envelope.expireHours,
+      }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      envelope.output = data.envelope;
+      toast("数字信封创建成功");
+      loadHistory(1);
+    } else {
+      toast(data.error || "创建失败", "bad");
+    }
+  } catch (e) {
+    toast("请求失败: " + e.message, "bad");
+  } finally {
+    envelope.loading = false;
+  }
+}
+
+async function doParseEnvelope() {
+  if (!envelope.parseJson.trim()) { toast("请输入信封数据", "bad"); return; }
+  if (!envelope.privateKey.trim()) { toast("请输入私钥", "bad"); return; }
+  envelope.loading = true;
+  envelope.parseResult = null;
+  try {
+    let envelopeData = envelope.parseJson;
+    try {
+      envelopeData = JSON.parse(envelope.parseJson);
+    } catch (e) {
+      toast("信封 JSON 格式错误", "bad");
+      envelope.loading = false;
+      return;
+    }
+    const res = await fetch("/api/digital-envelope/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        envelope: envelopeData,
+        private_key: envelope.privateKey,
+      }),
+    });
+    envelope.parseResult = await res.json();
+    if (envelope.parseResult.success) {
+      toast("数字信封解析成功");
+      loadHistory(1);
+    } else {
+      toast(envelope.parseResult.error || "解析失败", "bad");
+    }
+  } catch (e) {
+    toast("请求失败: " + e.message, "bad");
+  } finally {
+    envelope.loading = false;
+  }
+}
+
 /* ==================== 历史记录 ==================== */
 const history = reactive({ records: [], total: 0, page: 1, totalPages: 0, loading: false });
 const historyFilter = reactive({ type: "all", keyword: "" });
@@ -418,6 +500,7 @@ onMounted(() => {
     <div class="seg" style="margin-bottom: 16px">
       <button :class="{ on: tab === 'sm4' }" @click="tab = 'sm4'">SM4 加解密</button>
       <button :class="{ on: tab === 'sm2' }" @click="tab = 'sm2'">SM2 解密</button>
+      <button :class="{ on: tab === 'envelope' }" @click="tab = 'envelope'">🔐 数字信封</button>
       <button :class="{ on: tab === 'build' }" @click="tab = 'build'">构造请求</button>
       <button :class="{ on: tab === 'forward' }" @click="tab = 'forward'">请求转发</button>
       <button :class="{ on: tab === 'batch' }" @click="tab = 'batch'">批量处理</button>
@@ -518,6 +601,136 @@ onMounted(() => {
             <CopyBtn :value="sm2.output" label="已复制" />
           </div>
           <pre class="code" style="margin-top: 7px" tabindex="0">{{ sm2.output }}</pre>
+        </div>
+      </CaseCard>
+    </div>
+
+    <!-- 数字信封 -->
+    <div v-if="tab === 'envelope'">
+      <CaseCard no="ENV-A" title="🔐 数字信封" sub="银行级加密传输方案 · SM4+SM2">
+        <div class="info-box">
+          数字信封 = 随机会话密钥 + SM4 加密数据 + SM2 加密密钥。接收方用私钥解密会话密钥，再解密数据。
+        </div>
+
+        <!-- 信封标签 -->
+        <div class="seg" style="margin-bottom: 14px">
+          <button :class="{ on: envelopeTab === 'create' }" @click="envelopeTab = 'create'">🔒 创建信封</button>
+          <button :class="{ on: envelopeTab === 'parse' }" @click="envelopeTab = 'parse'">🔓 解析信封</button>
+        </div>
+
+        <!-- 创建信封 -->
+        <div v-if="envelopeTab === 'create'">
+          <div class="form-grid">
+            <div class="field full">
+              <label>接收方公钥 (Hex)</label>
+              <textarea v-model="envelope.recipientPublicKey" class="textarea mono" rows="3" placeholder="粘贴接收方 SM2 公钥..." />
+            </div>
+            <div class="field full">
+              <label>明文数据</label>
+              <textarea v-model="envelope.plaintext" class="textarea mono" rows="4" placeholder="输入需要加密的明文..." />
+            </div>
+            <div class="field" style="width: 50%">
+              <label>加密模式</label>
+              <select v-model="envelope.mode" class="select">
+                <option value="ECB">ECB</option>
+                <option value="CBC">CBC</option>
+              </select>
+            </div>
+            <div class="field" style="width: 50%">
+              <label>有效期</label>
+              <select v-model="envelope.expireHours" class="select">
+                <option :value="null">永不过期</option>
+                <option :value="1">1 小时</option>
+                <option :value="24">24 小时</option>
+                <option :value="72">3 天</option>
+                <option :value="168">7 天</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top: 12px">
+            <button class="btn primary" type="button" @click="doCreateEnvelope" :disabled="envelope.loading">
+              {{ envelope.loading ? '创建中...' : '🔒 创建数字信封' }}
+            </button>
+            <button class="btn" type="button" @click="envelope.plaintext = ''; envelope.output = null">清空</button>
+          </div>
+
+          <div v-if="envelope.output" class="out" style="margin-top: 14px">
+            <div class="row" style="justify-content: space-between">
+              <span class="caps">📦 生成的数字信封</span>
+              <CopyBtn :value="JSON.stringify(envelope.output, null, 2)" label="已复制" />
+            </div>
+            <div class="form-grid" style="margin-top: 10px">
+              <div class="field full">
+                <label>算法</label>
+                <pre class="code" tabindex="0">{{ envelope.output.algorithm }}</pre>
+              </div>
+              <div class="field full">
+                <label>加密密钥</label>
+                <pre class="code" tabindex="0" style="font-size: 11px">{{ envelope.output.encryptedKey }}</pre>
+              </div>
+              <div class="field full">
+                <label>加密数据</label>
+                <pre class="code" tabindex="0">{{ envelope.output.encryptedData }}</pre>
+              </div>
+              <div v-if="envelope.output.expireTime" class="field full">
+                <label>过期时间</label>
+                <pre class="code" tabindex="0">{{ new Date(Number(envelope.output.expireTime) * 1000).toLocaleString('zh-CN') }}</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 解析信封 -->
+        <div v-if="envelopeTab === 'parse'">
+          <div class="form-grid">
+            <div class="field full">
+              <label>信封数据 (JSON)</label>
+              <textarea v-model="envelope.parseJson" class="textarea mono" rows="6" placeholder='粘贴数字信封 JSON...' />
+            </div>
+            <div class="field full">
+              <label>你的私钥 (Hex)</label>
+              <textarea v-model="envelope.privateKey" class="textarea mono" rows="3" placeholder="输入你的 SM2 私钥..." />
+            </div>
+          </div>
+
+          <div class="row" style="margin-top: 12px">
+            <button class="btn primary" type="button" @click="doParseEnvelope" :disabled="envelope.loading">
+              {{ envelope.loading ? '解析中...' : '🔓 解析数字信封' }}
+            </button>
+            <button class="btn" type="button" @click="envelope.parseJson = ''; envelope.privateKey = ''; envelope.parseResult = null">清空</button>
+          </div>
+
+          <div v-if="envelope.parseResult" class="out" style="margin-top: 14px">
+            <div v-if="envelope.parseResult.success">
+              <div class="row" style="justify-content: space-between">
+                <span class="caps">✅ 解析成功 · 解密明文</span>
+                <CopyBtn :value="envelope.parseResult.plaintext" label="已复制" />
+              </div>
+              <pre class="code" tabindex="0" style="margin-top: 7px">{{ envelope.parseResult.plaintext }}</pre>
+              <div class="form-grid" style="margin-top: 10px">
+                <div class="field">
+                  <label>会话密钥</label>
+                  <pre class="code" tabindex="0">{{ envelope.parseResult.sessionKey }}</pre>
+                </div>
+                <div class="field">
+                  <label>算法</label>
+                  <pre class="code" tabindex="0">{{ envelope.parseResult.algorithm }}</pre>
+                </div>
+              </div>
+              <div v-if="envelope.parseResult.hmacValid !== undefined" class="row" style="margin-top: 8px; gap: 16px">
+                <span :class="envelope.parseResult.hmacValid ? 'text-ok' : 'text-bad'">
+                  {{ envelope.parseResult.hmacValid ? '✅ HMAC 校验通过' : '❌ HMAC 校验失败' }}
+                </span>
+                <span v-if="envelope.parseResult.signatureValid !== undefined" :class="envelope.parseResult.signatureValid ? 'text-ok' : 'text-bad'">
+                  {{ envelope.parseResult.signatureValid ? '✅ 签名有效' : '❌ 签名无效' }}
+                </span>
+              </div>
+            </div>
+            <div v-else>
+              <span class="text-bad">❌ 解析失败：{{ envelope.parseResult.error }}</span>
+            </div>
+          </div>
         </div>
       </CaseCard>
     </div>

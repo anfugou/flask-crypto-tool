@@ -20,7 +20,6 @@ import LogsView from "./views/LogsView.vue";
 import AccountsView from "./views/AccountsView.vue";
 import ProfileView from "./views/ProfileView.vue";
 import CryptoWorkbench from "./views/CryptoWorkbench.vue";
-import DigitalEnvelopeView from "./views/DigitalEnvelopeView.vue";
 
 const routes = [
   { path: "/login", name: "login", component: LoginView, meta: { bare: true, title: "登录" } },
@@ -28,7 +27,6 @@ const routes = [
   { path: "/stats", name: "stats", component: StatsView, meta: { title: "数据统计", root: "观测台" } },
   { path: "/http", name: "http", component: HttpRecordsView, meta: { title: "HTTP 请求记录", root: "观测台" } },
   { path: "/crypto-workbench", name: "crypto-workbench", component: CryptoWorkbench, meta: { title: "国密加解密", root: "工作间" } },
-  { path: "/digital-envelope", name: "digital-envelope", component: DigitalEnvelopeView, meta: { title: "数字信封", root: "工作间" } },
   { path: "/crypto-rules", name: "crypto-rules", component: CryptoConfigView, meta: { title: "加解密配置", root: "工作间" } },
   { path: "/records", name: "records", component: CryptoRecordsView, meta: { title: "加解密记录", root: "工作间" } },
   { path: "/projects", name: "projects", component: ProjectsView, meta: { title: "项目管理", root: "工作间" } },

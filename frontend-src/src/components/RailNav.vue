@@ -64,7 +64,6 @@ const globalGroups = [
       { label: "报告导出", to: "/reports", icon: "download" },
       { label: "报告模板", to: "/report-templates", icon: "fileText" },
       { label: "国密加解密", to: "/crypto-workbench", icon: "lock" },
-      { label: "数字信封", to: "/digital-envelope", icon: "envelope" },
       { label: "快速排查", to: "/quick-crypto", icon: "key" },
       { label: "工具箱", to: "/toolbox", icon: "wrench" },
     ],
