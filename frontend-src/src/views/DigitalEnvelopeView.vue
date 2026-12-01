@@ -49,6 +49,26 @@
             class="input-field"
           />
         </div>
+
+        <div class="form-row">
+          <div class="form-group half">
+            <label>
+              <input type="checkbox" v-model="enableHmac" />
+              启用 HMAC 完整性校验
+            </label>
+          </div>
+          <div class="form-group half">
+            <label>信封有效期</label>
+            <select v-model="expireHours">
+              <option :value="null">永不过期</option>
+              <option :value="1">1 小时</option>
+              <option :value="24">24 小时</option>
+              <option :value="72">3 天</option>
+              <option :value="168">7 天</option>
+              <option :value="720">30 天</option>
+            </select>
+          </div>
+        </div>
       </div>
 
       <div class="key-section">
@@ -116,8 +136,23 @@
               <button class="btn-copy" @click="copyToClipboard(envelopeResult.encryptedData)">复制</button>
             </div>
           </div>
+          <div class="envelope-field" v-if="envelopeResult.nonce">
+            <label>随机数 (Nonce)</label>
+            <code>{{ envelopeResult.nonce }}</code>
+          </div>
+          <div class="envelope-field" v-if="envelopeResult.hmac">
+            <label>HMAC 校验值</label>
+            <div class="copy-container">
+              <code class="scroll-code">{{ envelopeResult.hmac }}</code>
+              <button class="btn-copy" @click="copyToClipboard(envelopeResult.hmac)">复制</button>
+            </div>
+          </div>
+          <div class="envelope-field" v-if="envelopeResult.expireTime">
+            <label>过期时间</label>
+            <code>{{ new Date(Number(envelopeResult.expireTime) * 1000).toLocaleString() }}</code>
+          </div>
           <div class="envelope-field">
-            <label>时间戳</label>
+            <label>创建时间</label>
             <code>{{ new Date(Number(envelopeResult.timestamp) * 1000).toLocaleString() }}</code>
           </div>
         </div>
@@ -177,10 +212,26 @@
               <label>算法</label>
               <code>{{ parseResult.algorithm }}</code>
             </div>
+            <div class="result-field" v-if="parseResult.hmacValid !== undefined">
+              <label>HMAC 完整性校验</label>
+              <code :class="{ 'text-success': parseResult.hmacValid, 'text-error': !parseResult.hmacValid }">
+                {{ parseResult.hmacValid ? '✅ 校验通过' : '❌ 校验失败' }}
+              </code>
+            </div>
+            <div class="result-field" v-if="parseResult.signatureValid !== undefined">
+              <label>数字签名验证</label>
+              <code :class="{ 'text-success': parseResult.signatureValid, 'text-error': !parseResult.signatureValid }">
+                {{ parseResult.signatureValid ? '✅ 签名有效' : '❌ 签名无效' }}
+              </code>
+            </div>
           </div>
           <div v-else>
-            <h3>❌ 解析失败</h3>
+            <h3>{{ parseResult.expired ? '⏰ 信封已过期' : '❌ 解析失败' }}</h3>
             <p class="error-message">{{ parseResult.error }}</p>
+            <div v-if="parseResult.expired" class="expire-info">
+              <p>信封过期时间：{{ new Date(Number(parseResult.expireTime) * 1000).toLocaleString() }}</p>
+              <p>当前时间：{{ new Date(Number(parseResult.currentTime) * 1000).toLocaleString() }}</p>
+            </div>
           </div>
         </div>
       </div>
@@ -309,6 +360,8 @@ export default {
       envelopeType: 'sm4-sm2',
       encryptMode: 'ECB',
       envelopeIv: '',
+      enableHmac: true,
+      expireHours: null,
       recipientPublicKey: '',
       plaintext: '',
       generatedKey: '',
@@ -351,7 +404,9 @@ export default {
             public_key: this.recipientPublicKey,
             key_type: this.envelopeType === 'aes-rsa' ? 'aes' : 'sm4',
             mode: this.encryptMode,
-            iv: this.envelopeIv || undefined
+            iv: this.envelopeIv || undefined,
+            enable_hmac: this.enableHmac,
+            expire_hours: this.expireHours
           })
         })
         const data = await response.json()
@@ -570,11 +625,47 @@ export default {
   margin-bottom: 16px;
 }
 
+.form-row {
+  display: flex;
+  gap: 16px;
+}
+
+.form-row .form-group.half {
+  flex: 1;
+}
+
 .form-group label {
   display: block;
   margin-bottom: 6px;
   font-weight: 500;
   color: #555;
+}
+
+.form-group label input[type="checkbox"] {
+  margin-right: 6px;
+}
+
+.text-success {
+  color: #4caf50;
+  font-weight: bold;
+}
+
+.text-error {
+  color: #f44336;
+  font-weight: bold;
+}
+
+.expire-info {
+  margin-top: 12px;
+  padding: 12px;
+  background: #fff3e0;
+  border: 1px solid #ff9800;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.expire-info p {
+  margin: 4px 0;
 }
 
 .form-group select,

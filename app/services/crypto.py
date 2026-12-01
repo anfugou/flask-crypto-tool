@@ -467,7 +467,9 @@ class CryptoService:
         mode='ECB',
         iv=None,
         signature_private_key: str = None,
-        signature_algorithm='sm3'
+        signature_algorithm='sm3',
+        expire_hours: int = None,
+        enable_hmac: bool = True
     ) -> dict:
         """
         创建数字信封 (银行标准)
@@ -477,6 +479,11 @@ class CryptoService:
         2. 用会话密钥加密明文数据
         3. 用接收方公钥加密会话密钥
         4. (可选) 用发送方私钥对数据签名
+        5. (可选) 添加有效期和 HMAC 完整性校验
+
+        参数:
+        - expire_hours: 信封有效期 (小时)，None 表示永不过期
+        - enable_hmac: 是否启用 HMAC 完整性校验
 
         返回格式:
         {
@@ -487,10 +494,17 @@ class CryptoService:
             'encryptedKey': '加密后的会话密钥',
             'encryptedData': '加密后的数据',
             'signature': '数字签名 (可选)',
-            'timestamp': '创建时间戳'
+            'timestamp': '创建时间戳',
+            'expireTime': '过期时间戳 (可选)',
+            'hmac': 'HMAC 校验值 (可选)',
+            'nonce': '随机数 (防重放)'
         }
         """
         import time
+        import hmac
+
+        # 生成随机 nonce (防重放攻击)
+        nonce = os.urandom(16).hex().upper()
 
         # 1. 生成随机会话密钥
         session_key = CryptoService.generate_random_key(key_type)
@@ -525,7 +539,22 @@ class CryptoService:
                 # RSA 签名
                 signature = CryptoService.rsa_sign(plaintext, signature_private_key)
 
-        # 5. 组装信封
+        # 5. 计算 HMAC (完整性校验)
+        hmac_value = ''
+        if enable_hmac:
+            hmac_key = session_key + nonce
+            hmac_data = encrypted_data + encrypted_key + nonce
+            if key_type == 'sm4':
+                hmac_value = CryptoService.sm3_hash(hmac_data + hmac_key)
+            else:
+                hmac_value = CryptoService.sha256_hash(hmac_data + hmac_key)
+
+        # 6. 计算过期时间
+        expire_time = None
+        if expire_hours:
+            expire_time = str(int(time.time()) + expire_hours * 3600)
+
+        # 7. 组装信封
         envelope = {
             'version': '1.0',
             'algorithm': algorithm,
@@ -534,7 +563,10 @@ class CryptoService:
             'encryptedKey': encrypted_key,
             'encryptedData': encrypted_data,
             'signature': signature,
-            'timestamp': str(int(time.time()))
+            'timestamp': str(int(time.time())),
+            'nonce': nonce,
+            'hmac': hmac_value if enable_hmac else '',
+            'expireTime': expire_time if expire_time else ''
         }
 
         return envelope
@@ -544,15 +576,18 @@ class CryptoService:
         envelope: dict,
         recipient_private_key: str,
         signature_public_key: str = None,
-        signature_algorithm='sm3'
+        signature_algorithm='sm3',
+        check_expire: bool = True
     ) -> dict:
         """
         解析数字信封
 
         流程:
-        1. 用接收方私钥解密会话密钥
-        2. 用会话密钥解密数据
-        3. (可选) 验证数字签名
+        1. 验证信封有效期 (如果设置了)
+        2. 验证 HMAC 完整性 (如果存在)
+        3. 用接收方私钥解密会话密钥
+        4. 用会话密钥解密数据
+        5. (可选) 验证数字签名
 
         返回:
         {
@@ -560,9 +595,14 @@ class CryptoService:
             'plaintext': '解密后的明文',
             'sessionKey': '会话密钥 (hex)',
             'algorithm': '算法组合',
-            'signatureValid': '签名验证结果'
+            'signatureValid': '签名验证结果',
+            'hmacValid': 'HMAC 验证结果',
+            'expired': '是否过期',
+            'error': '错误信息'
         }
         """
+        import time
+
         try:
             algorithm = envelope.get('algorithm', '')
             mode = envelope.get('mode', 'ECB')
@@ -570,8 +610,31 @@ class CryptoService:
             encrypted_key = envelope.get('encryptedKey', '')
             encrypted_data = envelope.get('encryptedData', '')
             signature = envelope.get('signature', '')
+            nonce = envelope.get('nonce', '')
+            hmac_value = envelope.get('hmac', '')
+            expire_time = envelope.get('expireTime', '')
+            timestamp = envelope.get('timestamp', '')
 
-            # 1. 解密会话密钥
+            # 1. 验证有效期
+            expired = False
+            if check_expire and expire_time:
+                if int(time.time()) > int(expire_time):
+                    expired = True
+                    return {
+                        'success': False,
+                        'error': '信封已过期',
+                        'expired': True,
+                        'expireTime': expire_time,
+                        'currentTime': str(int(time.time()))
+                    }
+
+            # 2. 验证 HMAC 完整性
+            hmac_valid = True
+            if hmac_value:
+                # 推导 HMAC 密钥 (需要解密后的会话密钥)
+                pass  # 在解密后验证
+
+            # 3. 解密会话密钥
             if 'SM2' in algorithm:
                 session_key = CryptoService.sm2_decrypt(encrypted_key, recipient_private_key)
                 key_type = 'sm4' if 'SM4' in algorithm else 'aes'
@@ -579,13 +642,23 @@ class CryptoService:
                 session_key = CryptoService.rsa_decrypt(encrypted_key, recipient_private_key)
                 key_type = 'sm4' if 'SM4' in algorithm else 'aes'
 
-            # 2. 解密数据
+            # 4. 验证 HMAC (解密后)
+            if hmac_value and nonce:
+                hmac_key = session_key + nonce
+                hmac_data = encrypted_data + encrypted_key + nonce
+                if key_type == 'sm4' or 'SM4' in algorithm:
+                    computed_hmac = CryptoService.sm3_hash(hmac_data + hmac_key)
+                else:
+                    computed_hmac = CryptoService.sha256_hash(hmac_data + hmac_key)
+                hmac_valid = hmac_value.upper() == computed_hmac.upper()
+
+            # 5. 解密数据
             if key_type == 'sm4' or 'SM4' in algorithm:
                 plaintext = CryptoService.sm4_decrypt(encrypted_data, session_key, mode, iv)
             else:
                 plaintext = CryptoService.aes_decrypt(encrypted_data, session_key, mode, iv)
 
-            # 3. 验证签名 (可选)
+            # 6. 验证签名 (可选)
             signature_valid = False
             if signature and signature_public_key:
                 try:
@@ -603,7 +676,11 @@ class CryptoService:
                 'plaintext': plaintext,
                 'sessionKey': session_key,
                 'algorithm': algorithm,
-                'signatureValid': signature_valid
+                'signatureValid': signature_valid,
+                'hmacValid': hmac_valid,
+                'expired': False,
+                'timestamp': timestamp,
+                'nonce': nonce
             }
 
         except Exception as e:

@@ -1101,6 +1101,8 @@ def api_create_digital_envelope():
         iv = data.get('iv', '') or None
         signature_private_key = data.get('signature_private_key', '').strip() or None
         signature_algorithm = data.get('signature_algorithm', 'sm3')
+        expire_hours = data.get('expire_hours', None)  # 有效期 (小时)
+        enable_hmac = data.get('enable_hmac', True)  # 启用 HMAC
 
         if not plaintext:
             return jsonify({'success': False, 'error': '明文不能为空'})
@@ -1114,7 +1116,9 @@ def api_create_digital_envelope():
             mode=mode,
             iv=iv,
             signature_private_key=signature_private_key,
-            signature_algorithm=signature_algorithm
+            signature_algorithm=signature_algorithm,
+            expire_hours=expire_hours,
+            enable_hmac=enable_hmac
         )
 
         # 记录历史
@@ -1141,6 +1145,7 @@ def api_parse_digital_envelope():
         private_key = data.get('private_key', '').strip()
         signature_public_key = data.get('signature_public_key', '').strip() or None
         signature_algorithm = data.get('signature_algorithm', 'sm3')
+        check_expire = data.get('check_expire', True)  # 检查有效期
 
         if not envelope:
             return jsonify({'success': False, 'error': '信封数据不能为空'})
@@ -1151,7 +1156,8 @@ def api_parse_digital_envelope():
             envelope=envelope,
             recipient_private_key=private_key,
             signature_public_key=signature_public_key,
-            signature_algorithm=signature_algorithm
+            signature_algorithm=signature_algorithm,
+            check_expire=check_expire
         )
 
         # 记录历史
