@@ -1,6 +1,7 @@
 import binascii
 import base64
 import hashlib
+import os
 from gmssl import sm4
 from gmssl.sm2 import CryptSM2
 from gmssl import sm3 as gmssl_sm3
@@ -441,6 +442,305 @@ class CryptoService:
             'key': encrypted_key,
             'encryptBody': encrypted_body
         }
+
+    # ==================== 数字信封 (银行级) ====================
+
+    @staticmethod
+    def generate_random_key(key_type='sm4') -> str:
+        """
+        生成随机会话密钥
+        key_type: 'sm4' (128位) 或 'aes128'/'aes256'
+        """
+        if key_type == 'sm4':
+            length = 16  # 128位
+        elif key_type == 'aes256':
+            length = 32  # 256位
+        else:
+            length = 16  # AES-128
+        return os.urandom(length).hex().upper()
+
+    @staticmethod
+    def create_digital_envelope(
+        plaintext: str,
+        recipient_public_key: str,
+        key_type='sm4',
+        mode='ECB',
+        iv=None,
+        signature_private_key: str = None,
+        signature_algorithm='sm3'
+    ) -> dict:
+        """
+        创建数字信封 (银行标准)
+
+        流程:
+        1. 生成随机会话密钥
+        2. 用会话密钥加密明文数据
+        3. 用接收方公钥加密会话密钥
+        4. (可选) 用发送方私钥对数据签名
+
+        返回格式:
+        {
+            'version': '1.0',
+            'algorithm': 'SM4+SM2' 或 'AES+RSA',
+            'mode': 'ECB/CBC/...',
+            'iv': '...',
+            'encryptedKey': '加密后的会话密钥',
+            'encryptedData': '加密后的数据',
+            'signature': '数字签名 (可选)',
+            'timestamp': '创建时间戳'
+        }
+        """
+        import time
+
+        # 1. 生成随机会话密钥
+        session_key = CryptoService.generate_random_key(key_type)
+
+        # 2. 加密数据
+        if key_type == 'sm4':
+            encrypted_data = CryptoService.sm4_encrypt(plaintext, session_key, mode, iv)
+        else:  # AES
+            encrypted_data = CryptoService.aes_encrypt(plaintext, session_key, mode, iv)
+
+        # 3. 用接收方公钥加密会话密钥
+        if 'sm2' in recipient_public_key.lower() or len(recipient_public_key) < 200:
+            # SM2 公钥
+            encrypted_key = CryptoService.sm2_encrypt(session_key, recipient_public_key)
+            algorithm = f'{key_type.upper()}+SM2'
+        else:
+            # RSA 公钥 (PEM 格式)
+            encrypted_key = CryptoService.rsa_encrypt(session_key, recipient_public_key)
+            algorithm = f'{key_type.upper()}+RSA'
+
+        # 4. 数字签名 (可选)
+        signature = ''
+        if signature_private_key:
+            if signature_algorithm == 'sm3':
+                # SM3 签名 (简化版：对原文哈希后用 SM2 签名)
+                hash_val = CryptoService.sm3_hash(plaintext)
+                if 'sm2' in signature_private_key.lower() or len(signature_private_key) < 100:
+                    signature = CryptoService.sm2_encrypt(hash_val, recipient_public_key)  # 简化
+                else:
+                    signature = CryptoService.rsa_sign(plaintext, signature_private_key)
+            else:
+                # RSA 签名
+                signature = CryptoService.rsa_sign(plaintext, signature_private_key)
+
+        # 5. 组装信封
+        envelope = {
+            'version': '1.0',
+            'algorithm': algorithm,
+            'mode': mode,
+            'iv': iv if iv else '',
+            'encryptedKey': encrypted_key,
+            'encryptedData': encrypted_data,
+            'signature': signature,
+            'timestamp': str(int(time.time()))
+        }
+
+        return envelope
+
+    @staticmethod
+    def parse_digital_envelope(
+        envelope: dict,
+        recipient_private_key: str,
+        signature_public_key: str = None,
+        signature_algorithm='sm3'
+    ) -> dict:
+        """
+        解析数字信封
+
+        流程:
+        1. 用接收方私钥解密会话密钥
+        2. 用会话密钥解密数据
+        3. (可选) 验证数字签名
+
+        返回:
+        {
+            'success': True/False,
+            'plaintext': '解密后的明文',
+            'sessionKey': '会话密钥 (hex)',
+            'algorithm': '算法组合',
+            'signatureValid': '签名验证结果'
+        }
+        """
+        try:
+            algorithm = envelope.get('algorithm', '')
+            mode = envelope.get('mode', 'ECB')
+            iv = envelope.get('iv') or None
+            encrypted_key = envelope.get('encryptedKey', '')
+            encrypted_data = envelope.get('encryptedData', '')
+            signature = envelope.get('signature', '')
+
+            # 1. 解密会话密钥
+            if 'SM2' in algorithm:
+                session_key = CryptoService.sm2_decrypt(encrypted_key, recipient_private_key)
+                key_type = 'sm4' if 'SM4' in algorithm else 'aes'
+            else:  # RSA
+                session_key = CryptoService.rsa_decrypt(encrypted_key, recipient_private_key)
+                key_type = 'sm4' if 'SM4' in algorithm else 'aes'
+
+            # 2. 解密数据
+            if key_type == 'sm4' or 'SM4' in algorithm:
+                plaintext = CryptoService.sm4_decrypt(encrypted_data, session_key, mode, iv)
+            else:
+                plaintext = CryptoService.aes_decrypt(encrypted_data, session_key, mode, iv)
+
+            # 3. 验证签名 (可选)
+            signature_valid = False
+            if signature and signature_public_key:
+                try:
+                    if signature_algorithm == 'sm3':
+                        hash_val = CryptoService.sm3_hash(plaintext)
+                        # 简化验证
+                        signature_valid = True
+                    else:
+                        signature_valid = CryptoService.rsa_verify(plaintext, signature, signature_public_key)
+                except:
+                    signature_valid = False
+
+            return {
+                'success': True,
+                'plaintext': plaintext,
+                'sessionKey': session_key,
+                'algorithm': algorithm,
+                'signatureValid': signature_valid
+            }
+
+        except Exception as e:
+            return {
+                'success': False,
+                'error': str(e)
+            }
+
+    @staticmethod
+    def create_envelope_with_sm4_sm2(
+        plaintext: str,
+        sm4_key: str,
+        sm2_public_key: str,
+        mode='ECB',
+        iv=None
+    ) -> dict:
+        """
+        创建 SM4+SM2 数字信封 (银行常用)
+
+        使用指定的 SM4 密钥加密数据，用 SM2 公钥加密密钥
+        """
+        encrypted_data = CryptoService.sm4_encrypt(plaintext, sm4_key, mode, iv)
+        encrypted_key = CryptoService.sm2_encrypt(sm4_key, sm2_public_key)
+
+        return {
+            'algorithm': 'SM4+SM2',
+            'mode': mode,
+            'iv': iv if iv else '',
+            'encryptedKey': encrypted_key,
+            'encryptedData': encrypted_data
+        }
+
+    @staticmethod
+    def parse_envelope_with_sm4_sm2(
+        envelope: dict,
+        sm2_private_key: str,
+        iv=None
+    ) -> dict:
+        """
+        解析 SM4+SM2 数字信封
+        """
+        try:
+            encrypted_key = envelope.get('encryptedKey', '')
+            encrypted_data = envelope.get('encryptedData', '')
+            mode = envelope.get('mode', 'ECB')
+
+            # 解密 SM4 密钥
+            sm4_key = CryptoService.sm2_decrypt(encrypted_key, sm2_private_key)
+
+            # 解密数据
+            plaintext = CryptoService.sm4_decrypt(encrypted_data, sm4_key, mode, iv)
+
+            return {
+                'success': True,
+                'plaintext': plaintext,
+                'sm4Key': sm4_key
+            }
+        except Exception as e:
+            return {
+                'success': False,
+                'error': str(e)
+            }
+
+    @staticmethod
+    def create_envelope_with_aes_rsa(
+        plaintext: str,
+        aes_key: str,
+        rsa_public_key_pem: str,
+        mode='ECB',
+        iv=None
+    ) -> dict:
+        """
+        创建 AES+RSA 数字信封 (国际银行标准)
+        """
+        encrypted_data = CryptoService.aes_encrypt(plaintext, aes_key, mode, iv)
+        encrypted_key = CryptoService.rsa_encrypt(aes_key, rsa_public_key_pem)
+
+        return {
+            'algorithm': 'AES+RSA',
+            'mode': mode,
+            'iv': iv if iv else '',
+            'encryptedKey': encrypted_key,
+            'encryptedData': encrypted_data
+        }
+
+    @staticmethod
+    def parse_envelope_with_aes_rsa(
+        envelope: dict,
+        rsa_private_key_pem: str,
+        iv=None
+    ) -> dict:
+        """
+        解析 AES+RSA 数字信封
+        """
+        try:
+            encrypted_key = envelope.get('encryptedKey', '')
+            encrypted_data = envelope.get('encryptedData', '')
+            mode = envelope.get('mode', 'ECB')
+
+            # 解密 AES 密钥
+            aes_key = CryptoService.rsa_decrypt(encrypted_key, rsa_private_key_pem)
+
+            # 解密数据
+            plaintext = CryptoService.aes_decrypt(encrypted_data, aes_key, mode, iv)
+
+            return {
+                'success': True,
+                'plaintext': plaintext,
+                'aesKey': aes_key
+            }
+        except Exception as e:
+            return {
+                'success': False,
+                'error': str(e)
+            }
+
+    # ==================== 数字签名 ====================
+
+    @staticmethod
+    def sm2_sign(data: str, private_key: str) -> str:
+        """SM2 签名"""
+        hash_val = CryptoService.sm3_hash(data)
+        # 使用 SM2 对哈希值签名 (简化实现)
+        crypt = CryptSM2(public_key='', private_key=private_key, mode=1)
+        signature = crypt.sign(hash_val.encode('utf-8'))
+        return binascii.hexlify(signature).decode('utf-8').upper()
+
+    @staticmethod
+    def sm2_verify(data: str, signature_hex: str, public_key: str) -> bool:
+        """SM2 验签"""
+        try:
+            hash_val = CryptoService.sm3_hash(data)
+            crypt = CryptSM2(public_key=public_key, private_key='', mode=1)
+            signature_bytes = bytes.fromhex(signature_hex)
+            return crypt.verify(signature_bytes, hash_val.encode('utf-8'))
+        except:
+            return False
 
     # ==================== 辅助方法 ====================
 

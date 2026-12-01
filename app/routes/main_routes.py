@@ -1085,3 +1085,302 @@ def api_delete_config(config_id):
         })
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)})
+
+
+# ==================== 数字信封 API ====================
+
+@bp.route('/api/digital-envelope/create', methods=['POST'])
+def api_create_digital_envelope():
+    """创建数字信封"""
+    try:
+        data = request.get_json()
+        plaintext = data.get('plaintext', '').strip()
+        public_key = data.get('public_key', '').strip()
+        key_type = data.get('key_type', 'sm4')  # sm4 或 aes
+        mode = data.get('mode', 'ECB')
+        iv = data.get('iv', '') or None
+        signature_private_key = data.get('signature_private_key', '').strip() or None
+        signature_algorithm = data.get('signature_algorithm', 'sm3')
+
+        if not plaintext:
+            return jsonify({'success': False, 'error': '明文不能为空'})
+        if not public_key:
+            return jsonify({'success': False, 'error': '接收方公钥不能为空'})
+
+        envelope = CryptoService.create_digital_envelope(
+            plaintext=plaintext,
+            recipient_public_key=public_key,
+            key_type=key_type,
+            mode=mode,
+            iv=iv,
+            signature_private_key=signature_private_key,
+            signature_algorithm=signature_algorithm
+        )
+
+        # 记录历史
+        HistoryService.save_record(
+            'digital-envelope-create',
+            plaintext[:100] + '...' if len(plaintext) > 100 else plaintext,
+            json.dumps(envelope, ensure_ascii=False),
+            envelope.get('algorithm', ''),
+            '',
+            public_key[:50] + '...' if len(public_key) > 50 else public_key
+        )
+
+        return jsonify({'success': True, 'envelope': envelope})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@bp.route('/api/digital-envelope/parse', methods=['POST'])
+def api_parse_digital_envelope():
+    """解析数字信封"""
+    try:
+        data = request.get_json()
+        envelope = data.get('envelope', {})
+        private_key = data.get('private_key', '').strip()
+        signature_public_key = data.get('signature_public_key', '').strip() or None
+        signature_algorithm = data.get('signature_algorithm', 'sm3')
+
+        if not envelope:
+            return jsonify({'success': False, 'error': '信封数据不能为空'})
+        if not private_key:
+            return jsonify({'success': False, 'error': '接收方私钥不能为空'})
+
+        result = CryptoService.parse_digital_envelope(
+            envelope=envelope,
+            recipient_private_key=private_key,
+            signature_public_key=signature_public_key,
+            signature_algorithm=signature_algorithm
+        )
+
+        # 记录历史
+        if result.get('success'):
+            HistoryService.save_record(
+                'digital-envelope-parse',
+                '加密数据',
+                result.get('plaintext', '')[:100] + '...' if len(result.get('plaintext', '')) > 100 else result.get('plaintext', ''),
+                result.get('algorithm', ''),
+                '',
+                ''
+            )
+
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@bp.route('/api/digital-envelope/sm4-sm2', methods=['POST'])
+def api_digital_envelope_sm4_sm2():
+    """SM4+SM2 数字信封 (银行常用)"""
+    try:
+        data = request.get_json()
+        action = data.get('action', 'create')  # create 或 parse
+        plaintext = data.get('plaintext', '').strip()
+        sm4_key = data.get('sm4_key', '').strip()
+        sm2_public_key = data.get('sm2_public_key', '').strip()
+        sm2_private_key = data.get('sm2_private_key', '').strip()
+        mode = data.get('mode', 'ECB')
+        iv = data.get('iv', '') or None
+        envelope = data.get('envelope', {})
+
+        if action == 'create':
+            if not plaintext:
+                return jsonify({'success': False, 'error': '明文不能为空'})
+            if not sm4_key:
+                return jsonify({'success': False, 'error': 'SM4 密钥不能为空'})
+            if not sm2_public_key:
+                return jsonify({'success': False, 'error': 'SM2 公钥不能为空'})
+
+            result = CryptoService.create_envelope_with_sm4_sm2(
+                plaintext=plaintext,
+                sm4_key=sm4_key,
+                sm2_public_key=sm2_public_key,
+                mode=mode,
+                iv=iv
+            )
+
+            HistoryService.save_record(
+                'envelope-sm4-sm2-create',
+                plaintext[:100] + '...' if len(plaintext) > 100 else plaintext,
+                json.dumps(result, ensure_ascii=False),
+                'SM4+SM2',
+                sm4_key,
+                sm2_public_key[:50] + '...' if len(sm2_public_key) > 50 else sm2_public_key
+            )
+
+            return jsonify({'success': True, 'envelope': result})
+
+        else:  # parse
+            if not envelope:
+                return jsonify({'success': False, 'error': '信封数据不能为空'})
+            if not sm2_private_key:
+                return jsonify({'success': False, 'error': 'SM2 私钥不能为空'})
+
+            result = CryptoService.parse_envelope_with_sm4_sm2(
+                envelope=envelope,
+                sm2_private_key=sm2_private_key,
+                iv=iv
+            )
+
+            if result.get('success'):
+                HistoryService.save_record(
+                    'envelope-sm4-sm2-parse',
+                    '加密数据',
+                    result.get('plaintext', '')[:100] + '...' if len(result.get('plaintext', '')) > 100 else result.get('plaintext', ''),
+                    'SM4+SM2',
+                    '',
+                    ''
+                )
+
+            return jsonify(result)
+
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@bp.route('/api/digital-envelope/aes-rsa', methods=['POST'])
+def api_digital_envelope_aes_rsa():
+    """AES+RSA 数字信封 (国际银行标准)"""
+    try:
+        data = request.get_json()
+        action = data.get('action', 'create')  # create 或 parse
+        plaintext = data.get('plaintext', '').strip()
+        aes_key = data.get('aes_key', '').strip()
+        rsa_public_key = data.get('rsa_public_key', '').strip()
+        rsa_private_key = data.get('rsa_private_key', '').strip()
+        mode = data.get('mode', 'ECB')
+        iv = data.get('iv', '') or None
+        envelope = data.get('envelope', {})
+
+        if action == 'create':
+            if not plaintext:
+                return jsonify({'success': False, 'error': '明文不能为空'})
+            if not aes_key:
+                return jsonify({'success': False, 'error': 'AES 密钥不能为空'})
+            if not rsa_public_key:
+                return jsonify({'success': False, 'error': 'RSA 公钥不能为空'})
+
+            result = CryptoService.create_envelope_with_aes_rsa(
+                plaintext=plaintext,
+                aes_key=aes_key,
+                rsa_public_key_pem=rsa_public_key,
+                mode=mode,
+                iv=iv
+            )
+
+            HistoryService.save_record(
+                'envelope-aes-rsa-create',
+                plaintext[:100] + '...' if len(plaintext) > 100 else plaintext,
+                json.dumps(result, ensure_ascii=False),
+                'AES+RSA',
+                aes_key,
+                rsa_public_key[:50] + '...' if len(rsa_public_key) > 50 else rsa_public_key
+            )
+
+            return jsonify({'success': True, 'envelope': result})
+
+        else:  # parse
+            if not envelope:
+                return jsonify({'success': False, 'error': '信封数据不能为空'})
+            if not rsa_private_key:
+                return jsonify({'success': False, 'error': 'RSA 私钥不能为空'})
+
+            result = CryptoService.parse_envelope_with_aes_rsa(
+                envelope=envelope,
+                rsa_private_key_pem=rsa_private_key,
+                iv=iv
+            )
+
+            if result.get('success'):
+                HistoryService.save_record(
+                    'envelope-aes-rsa-parse',
+                    '加密数据',
+                    result.get('plaintext', '')[:100] + '...' if len(result.get('plaintext', '')) > 100 else result.get('plaintext', ''),
+                    'AES+RSA',
+                    '',
+                    ''
+                )
+
+            return jsonify(result)
+
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@bp.route('/api/digital-envelope/generate-key', methods=['POST'])
+def api_generate_envelope_key():
+    """生成数字信封随机会话密钥"""
+    try:
+        data = request.get_json()
+        key_type = data.get('key_type', 'sm4')  # sm4, aes128, aes256
+
+        session_key = CryptoService.generate_random_key(key_type)
+
+        return jsonify({
+            'success': True,
+            'key': session_key,
+            'keyType': key_type,
+            'length': len(session_key) * 4  # 位数
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@bp.route('/api/digital-envelope/sign', methods=['POST'])
+def api_digital_envelope_sign():
+    """数字签名"""
+    try:
+        data = request.get_json()
+        content = data.get('content', '').strip()
+        private_key = data.get('private_key', '').strip()
+        algorithm = data.get('algorithm', 'sm3')  # sm3 或 rsa
+
+        if not content:
+            return jsonify({'success': False, 'error': '签名内容不能为空'})
+        if not private_key:
+            return jsonify({'success': False, 'error': '私钥不能为空'})
+
+        if algorithm == 'sm3':
+            signature = CryptoService.sm2_sign(content, private_key)
+        else:
+            signature = CryptoService.rsa_sign(content, private_key)
+
+        return jsonify({
+            'success': True,
+            'signature': signature,
+            'algorithm': algorithm.upper()
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+
+@bp.route('/api/digital-envelope/verify', methods=['POST'])
+def api_digital_envelope_verify():
+    """验证数字签名"""
+    try:
+        data = request.get_json()
+        content = data.get('content', '').strip()
+        signature = data.get('signature', '').strip()
+        public_key = data.get('public_key', '').strip()
+        algorithm = data.get('algorithm', 'sm3')  # sm3 或 rsa
+
+        if not content:
+            return jsonify({'success': False, 'error': '验证内容不能为空'})
+        if not signature:
+            return jsonify({'success': False, 'error': '签名不能为空'})
+        if not public_key:
+            return jsonify({'success': False, 'error': '公钥不能为空'})
+
+        if algorithm == 'sm3':
+            valid = CryptoService.sm2_verify(content, signature, public_key)
+        else:
+            valid = CryptoService.rsa_verify(content, signature, public_key)
+
+        return jsonify({
+            'success': True,
+            'valid': valid,
+            'message': '签名验证通过' if valid else '签名验证失败'
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})

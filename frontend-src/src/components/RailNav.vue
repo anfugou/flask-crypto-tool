@@ -39,6 +39,8 @@ const navIcons = {
   key: "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4",
   clock: "M12 22c5.5 0 10-4.5 10-10S17.5 2 12 2 2 6.5 2 12s4.5 10 10 10zM12 6v6l4 2",
   wrench: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z",
+  envelope: "M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zM22 6l-10 7L2 6",
+  pen: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z",
 };
 
 // 全局导航
@@ -61,7 +63,9 @@ const globalGroups = [
       { label: "数据备份", to: "/backup", icon: "save" },
       { label: "报告导出", to: "/reports", icon: "download" },
       { label: "报告模板", to: "/report-templates", icon: "fileText" },
-      { label: "快速排查", to: "/quick-crypto", icon: "lock" },
+      { label: "国密加解密", to: "/crypto-workbench", icon: "lock" },
+      { label: "数字信封", to: "/digital-envelope", icon: "envelope" },
+      { label: "快速排查", to: "/quick-crypto", icon: "key" },
       { label: "工具箱", to: "/toolbox", icon: "wrench" },
     ],
   },
